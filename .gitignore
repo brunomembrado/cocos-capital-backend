@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+.env*
+*.pem
+*.key
+*.tfvars
+*.tfstate*
+.terraform
+*.tfplan
+.DS_Store

@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_PASSWORD: local, POSTGRES_DB: cocos}
+    healthcheck:
+      test: ["CMD", "pg_isready","-U","postgres","-d","cocos"]
+      interval: 2s
+      retries: 25
+    volumes: [data:/var/lib/postgresql/data]
+  cache:
+    image: redis:7-alpine
+volumes:
+  data:
