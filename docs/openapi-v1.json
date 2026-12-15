@@ -1,0 +1,632 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cocos Trading",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/portfolio": {
+      "get": {
+        "summary": "Portfolio",
+        "operationId": "v1Portfolio",
+        "parameters": [],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3301",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": ["string", "null"]
+                    },
+                    "available": {
+                      "type": "string"
+                    },
+                    "cash": {
+                      "type": "string"
+                    },
+                    "reserved": {
+                      "type": "string"
+                    },
+                    "positions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ticker": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer"
+                          },
+                          "available": {
+                            "type": "integer"
+                          },
+                          "reserved": {
+                            "type": "integer"
+                          },
+                          "value": {
+                            "type": ["string", "null"]
+                          },
+                          "anomaly": {
+                            "type": "boolean"
+                          },
+                          "dailyPct": {
+                            "type": ["number", "null"]
+                          },
+                          "returnPct": {
+                            "type": ["number", "null"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/instruments": {
+      "get": {
+        "summary": "Search",
+        "operationId": "v1Search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3301",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "ticker": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{ticker}": {
+      "get": {
+        "summary": "Price",
+        "operationId": "v1Price",
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3301",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ticker": {
+                      "type": "string"
+                    },
+                    "close": {
+                      "type": ["string", "null"]
+                    },
+                    "previousclose": {
+                      "type": ["string", "null"]
+                    },
+                    "date": {
+                      "type": ["string", "null"]
+                    },
+                    "source": {
+                      "type": ["string", "null"]
+                    },
+                    "observed": {
+                      "type": ["string", "null"]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/orders": {
+      "get": {
+        "summary": "Orders",
+        "operationId": "v1Orders",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3301",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "userid": {
+                        "type": "integer"
+                      },
+                      "version": {
+                        "type": "integer"
+                      },
+                      "instrumentid": {
+                        "type": "integer"
+                      },
+                      "price": {
+                        "type": ["number", "string", "null"]
+                      },
+                      "side": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "filled": {
+                        "type": "integer"
+                      },
+                      "status": {
+                        "enum": ["NEW", "FILLED", "REJECTED", "CANCELLED"]
+                      },
+                      "reason": {
+                        "type": ["string", "null"]
+                      },
+                      "updated": {
+                        "type": "string"
+                      },
+                      "datetime": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        }
+      },
+      "post": {
+        "summary": "Submit",
+        "operationId": "v1Submit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3302",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "userid": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "instrumentid": {
+                      "type": "integer"
+                    },
+                    "price": {
+                      "type": ["number", "string", "null"]
+                    },
+                    "side": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "filled": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": ["NEW", "FILLED", "REJECTED", "CANCELLED"]
+                    },
+                    "reason": {
+                      "type": ["string", "null"]
+                    },
+                    "updated": {
+                      "type": "string"
+                    },
+                    "datetime": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ticker": {
+                    "type": "string"
+                  },
+                  "side": {
+                    "enum": ["BUY", "SELL"]
+                  },
+                  "type": {
+                    "enum": ["MARKET", "LIMIT"]
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "amount": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "price": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                },
+                "required": ["ticker", "type", "side"],
+                "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "required": ["size"]
+                  },
+                  {
+                    "required": ["amount"]
+                  }
+                ],
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "LIMIT"
+                    }
+                  }
+                },
+                "then": {
+                  "required": ["price"]
+                },
+                "else": {
+                  "not": {
+                    "required": ["price"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}": {
+      "get": {
+        "summary": "Order",
+        "operationId": "v1Order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3301",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "userid": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "instrumentid": {
+                      "type": "integer"
+                    },
+                    "price": {
+                      "type": ["number", "string", "null"]
+                    },
+                    "side": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "filled": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": ["NEW", "FILLED", "REJECTED", "CANCELLED"]
+                    },
+                    "reason": {
+                      "type": ["string", "null"]
+                    },
+                    "updated": {
+                      "type": "string"
+                    },
+                    "datetime": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "v1Cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3302",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "userid": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "instrumentid": {
+                      "type": "integer"
+                    },
+                    "price": {
+                      "type": ["number", "string", "null"]
+                    },
+                    "side": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "filled": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": ["NEW", "FILLED", "REJECTED", "CANCELLED"]
+                    },
+                    "reason": {
+                      "type": ["string", "null"]
+                    },
+                    "updated": {
+                      "type": "string"
+                    },
+                    "datetime": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/tickets": {
+      "post": {
+        "summary": "Ticket",
+        "operationId": "v1Ticket",
+        "parameters": [],
+        "servers": [
+          {
+            "url": "http://127.0.0.1:3301",
+            "description": "Only localhost permits anonymous access"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expires": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid request, unauthorized, missing object or conflict"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "jwt": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "security": [
+    {
+      "jwt": []
+    },
+    {}
+  ]
+}

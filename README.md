@@ -1,0 +1,84 @@
+# Cocos Capital · Backend de trading
+
+[![quality](https://github.com/brunomembrado/cocos-capital-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/brunomembrado/cocos-capital-backend/actions/workflows/ci.yml)
+
+Solución al [challenge de Cocos](https://github.com/cocoscap/cocos-challenge/blob/main/backend-challenge.md). V1 reproduce la consigna. V2 permite ver cómo se reserva el dinero y cómo cambia la tenencia cuando una orden se ejecuta en partes. Todas las operaciones son simuladas.
+
+[OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Diseño e entrevista](docs/design.md) · [Operación en AWS](docs/aws.md)
+
+## Probar en dos minutos
+
+Con Docker Compose v2 o superior, desde la raíz del repositorio, ejecutar
+
+```sh
+docker compose --profile sim up --build -d
+```
+
+Esperar a que respondan ambos `/health`. Las migraciones se ejecutan una vez por volumen. El perfil `sim` activa el simulador de V2. Omitirlo si solo se evalúa V1. Los puertos se publican en loopback. En local, `X-Demo-User` permite elegir un usuario del fixture y vale 1 por defecto.
+
+```sh
+curl -s http://127.0.0.1:3301/api/v1/portfolio
+curl -s 'http://127.0.0.1:3301/api/v1/instruments?q=banco%20macro'
+curl -s http://127.0.0.1:3301/api/v1/quotes/PAMP
+
+curl -s http://127.0.0.1:3302/api/v1/orders \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: ejemplo-1' \
+  -d '{"ticker":"PAMP","side":"BUY","type":"MARKET","amount":"10000.00"}'
+
+curl -s http://127.0.0.1:3302/api/v2/orders \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: ejemplo-2' \
+  -d '{"ticker":"PAMP","side":"BUY","type":"LIMIT","size":4,"price":"950.00"}'
+```
+
+La primera compra adquiere 10 acciones al cierre de $925,85. La segunda empieza en `PENDING` y termina con dos ejecuciones de dos unidades a $925,85. Consultar la orden y sus ejecuciones en el puerto 3301 usando el ID devuelto.
+
+| Operación                               | Ruta relativa a `/api/v1` o `/api/v2` | Puerto local |
+| --------------------------------------- | ------------------------------------- | ------------ |
+| Portfolio                               | `GET /portfolio`                      | 3301         |
+| Buscar por nombre o ticker              | `GET /instruments?q=pampa`            | 3301         |
+| Cotización                              | `GET /quotes/PAMP`                    | 3301         |
+| Paginación por último ID, 50 por página | `GET /orders?cursor=100`              | 3301         |
+| Consulta individual                     | `GET /orders/{id}`                    | 3301         |
+| Ejecuciones V2                          | `GET /orders/{id}/fills`              | 3301         |
+| Alta                                    | `POST /orders`                        | 3302         |
+| Cancelar                                | `POST /orders/{id}/cancel`            | 3302         |
+| Ticket de WebSocket                     | `POST /tickets`                       | 3301         |
+
+Enviar `size` entero positivo o `amount` en pesos. Indicar `price` únicamente en LIMIT. Usar cadenas decimales para importes. Cada alta y cancelación requiere una clave de idempotencia nueva. Reintentar con la misma clave y cuerpo devuelve la respuesta original, aun si la orden ya cambió de estado. Consultar el estado actual por GET. Una reutilización incompatible devuelve 409. Los rechazos de negocio se guardan como órdenes `REJECTED` con su motivo y responden 201. Una solicitud mal formada devuelve 400.
+
+## WebSockets y precios
+
+Instalar Node 24 y pnpm 12.23.0 para ejecutar los clientes de ejemplo.
+
+```sh
+pnpm install --frozen-lockfile
+node examples/stream.mjs portfolio
+VERSION=v2 node examples/stream.mjs orders
+node examples/stream.mjs quote:PAMP
+```
+
+Cada conexión consume un ticket válido por 30 segundos. El cliente pide otro al reconectar. Se envían instantáneas por canal, con una vigencia máxima de conexión de 10 minutos. El historial REST permite recuperar ejecuciones tras una interrupción. En AWS configurar `READ` con la URL de la etapa, `WS` con el endpoint WSS y `TOKEN` con el token de acceso.
+
+La demo por defecto usa los cierres históricos del 14 de julio de 2023. Para importar precios educativos de [Data912](https://data912.apidocs.ar/) cada minuto en un volumen separado, ejecutar con la demo anterior detenida
+
+```sh
+docker compose --profile sim stop
+docker compose -p cocoslive --profile live --profile sim up --build -d
+```
+
+Usar `source`, `date` y `observed` para distinguir origen, fecha y momento de ingestión. Un valor sin cambios conserva la hora de la última actualización. La primera importación omite la variación diaria cuando solo hay historia de Cocos. Data912 no garantiza precios en tiempo real. Las MARKET usan el último valor persistido incluso fuera de horario. No conectar capital real.
+
+## Pruebas
+
+```sh
+pnpm build
+pnpm test
+bash test/verify.sh
+pnpm audit --prod
+```
+
+El umbral unitario es 100% de líneas, sentencias, funciones y ramas de `src/**/*.ts`. Los tests de arranque aíslan servicios externos. El SQL, la migración, Docker y Terraform se comprueban por separado. `test/verify.sh` crea su propio proyecto Compose con PostgreSQL y Redis en los puertos de API 13301 y 13302. Al terminar elimina solamente su volumen temporal. `pnpm e2e` por sí solo modifica la cuenta del servidor indicado y presupone una base recién cargada.
+
+Para medir lecturas con k6 frente a la instancia local ejecutar `k6 run test/load.js`. En una corrida de 30 segundos y 20 usuarios virtuales sobre Docker con el fixture chico se registraron 6870 solicitudes, p95 de 10,85 ms y cero errores HTTP. Esa muestra no estima la capacidad de producción.
+
+Para detener sin perder los datos ejecutar `docker compose --profile sim down`. El perfil de precios se detiene con `docker compose -p cocoslive --profile live --profile sim down`.

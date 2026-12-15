@@ -1,0 +1,293 @@
+{
+  "info": {
+    "name": "Cocos · Trading",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "read",
+      "value": "http://127.0.0.1:3301"
+    },
+    {
+      "key": "write",
+      "value": "http://127.0.0.1:3302"
+    },
+    {
+      "key": "ticker",
+      "value": "PAMP"
+    },
+    {
+      "key": "id",
+      "value": "5"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "v1",
+      "item": [
+        {
+          "name": "Portfolio",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v1/portfolio",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v1/instruments?q=banco",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Price",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v1/quotes/{{ticker}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Orders",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v1/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Order",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v1/orders/{{id}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Submit",
+          "request": {
+            "method": "POST",
+            "url": "{{write}}/api/v1/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"ticker\": \"PAMP\", \"side\": \"BUY\", \"type\": \"MARKET\", \"size\": 4}"
+            }
+          }
+        },
+        {
+          "name": "Cancel",
+          "request": {
+            "method": "POST",
+            "url": "{{write}}/api/v1/orders/{{id}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Ticket",
+          "request": {
+            "method": "POST",
+            "url": "{{read}}/api/v1/tickets",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "v2",
+      "item": [
+        {
+          "name": "Portfolio",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v2/portfolio",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v2/instruments?q=banco",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Price",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v2/quotes/{{ticker}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Orders",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v2/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Order",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v2/orders/{{id}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Submit",
+          "request": {
+            "method": "POST",
+            "url": "{{write}}/api/v2/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"ticker\": \"PAMP\", \"side\": \"BUY\", \"type\": \"MARKET\", \"size\": 4}"
+            }
+          }
+        },
+        {
+          "name": "Cancel",
+          "request": {
+            "method": "POST",
+            "url": "{{write}}/api/v2/orders/{{id}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Ticket",
+          "request": {
+            "method": "POST",
+            "url": "{{read}}/api/v2/tickets",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Fills",
+          "request": {
+            "method": "GET",
+            "url": "{{read}}/api/v2/orders/{{id}}/fills",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

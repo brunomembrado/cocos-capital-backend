@@ -1,0 +1,89 @@
+# Cómo defender el diseño
+
+## Dos recorridos
+
+La demanda de cotizaciones depende de los instrumentos populares y la cantidad de clientes conectados. El riesgo monetario se concentra en órdenes concurrentes de una misma cuenta. Por eso cada proceso de NestJS se inicia con un rol y se escala en forma independiente. Los adaptadores, contratos y validaciones se compilan juntos en una imagen. PostgreSQL conserva las invariantes financieras incluso cuando se ejecutan varias réplicas.
+
+```mermaid
+flowchart LR
+  C[Cliente] --> G[API Gateway REST]
+  G --> A[ALB privado]
+  A --> R[Read API]
+  A --> T[Trading API]
+  R --> V[Valkey]
+  R --> P[(PostgreSQL primario)]
+  R --> D[(Reader de catálogo)]
+  T --> P
+  F[Data912 opcional] --> M[Market worker]
+  M --> V
+  M --> P
+  S[Simulador] -->|reportes| P
+  E[Execution worker] -->|outbox| Q[SQS FIFO]
+  Q --> E
+  E -->|reconciliar| P
+  C --> W[API Gateway WS]
+  W --> L[Lambda de suscripción]
+  L --> P
+  E -->|instantáneas| W
+```
+
+`src/domain` valida los comandos. `src/application` define el puerto de consultas y las lecturas, y `src/adapters` conecta HTTP, autenticación, streaming, caché y SQS. Una decisión deliberada fue encapsular las transacciones financieras en funciones SQL. Así hay una única implementación de las reglas de reserva y liquidación tanto para el simulador como para la API. El costo es mayor dependencia de PostgreSQL y la necesidad de pruebas con el motor real.
+
+## ¿Qué pasa con dos compras que compiten por el mismo dinero?
+
+```mermaid
+sequenceDiagram
+  participant A as Cliente A
+  participant B as Cliente B
+  participant T as Trading API
+  participant P as PostgreSQL
+  A->>T: BUY 600 con clave A
+  T->>P: Bloquear cuenta con 1000
+  B->>T: BUY 600 con clave B
+  T->>P: Esperar la misma fila
+  P->>P: Registrar orden, reservar 600 y evento
+  P-->>A: NEW
+  P->>P: Recalcular disponible de 400
+  P-->>B: REJECTED
+```
+
+La llamada SQL es una transacción. Todas las rutas que afectan recursos siguen el mismo orden de bloqueo, primero usuario y luego orden. Se serializan incluso activos distintos de una misma cuenta. Es una decisión conservadora que reduce la concurrencia por cuenta. Una clave repetida recupera su respuesta original. Una clave distinta vuelve a verificar la disponibilidad.
+
+## ¿Cómo se reconstruye el patrimonio?
+
+Cada fila de `ledger` expresa una transferencia con su contrapartida generada de signo opuesto. Una compra de diez PAMP a $925,85 crea un movimiento de −$9.258,50 en ARS y otro de +10 en PAMP, cada uno con su contrapartida. La clave primaria es ejecución y activo. `fills` y `ledger` impiden modificaciones o borrados por fila. `balances` se actualiza dentro de la misma transacción. `discrepancies` compara las cantidades materializadas contra la suma histórica.
+
+Las reservas pendientes reducen el disponible. El patrimonio suma todo el efectivo y el valor de mercado de las posiciones. Si falta una cotización necesaria el total queda en null. El rendimiento abierto compara cierre y costo promedio ponderado. Una venta parcial conserva el costo unitario. La variación diaria compara cierre y cierre anterior.
+
+El [SQL original](https://github.com/cocoscap/cocos-challenge/blob/main/database.sql) se conserva en `db/00.sql`. La cuenta 1 compró 20 BMA y vendió 30. Conservar el movimiento histórico da −10 BMA y una anomalía con rendimiento abierto nulo. Las ventas nuevas requieren tenencia suficiente.
+
+| Concepto                      | Valor inicial |
+| ----------------------------- | ------------: |
+| Efectivo                      |       753.000 |
+| Reservas por 50 LOMA y 60 BMA |       125.500 |
+| Disponible                    |       627.500 |
+| 40 PAMP                       |        37.034 |
+| 500 METR                      |       114.750 |
+| −10 BMA                       |       −15.028 |
+| Patrimonio                    |   **889.756** |
+
+## ¿Cómo se recupera una respuesta perdida?
+
+V1 ejecuta MARKET en la misma transacción. Una LIMIT permanece abierta hasta cancelarla. V2 utiliza saldos aislados y un simulador opcional que deja reportes durables en una transacción separada. Una orden elegible se ejecuta en dos partes salvo que sea de una sola unidad. El simulador limita el precio de compra al reservado. Si la cotización sube por encima, espera. V2 no replica un libro de ofertas ni condiciones reales de liquidez.
+
+El consumidor aplica el reporte contra la reserva pendiente. Una cancelación concurrente conserva las ejecuciones que llegaron antes de la confirmación y libera únicamente el remanente. Después de 30 segundos en PENDING sin respuesta, la auditoría puede marcar IN_DOUBT. Se retienen los fondos hasta que exista evidencia. Un reporte tardío sigue siendo procesable. Si no llega, el caso requiere revisión de la fuente.
+
+En AWS la outbox alimenta SQS FIFO por usuario. El consumidor consulta los reportes persistidos. El barrido periódico también procesa reportes pendientes, por eso una caída de la cola no impide liquidar. La clave de ejecución y el bloqueo de reportes protegen contra reentregas. En local se usa el barrido sin AWS.
+
+## ¿Dónde escalar primero?
+
+- El catálogo usa búsqueda por prefijo y trigramas sobre texto normalizado. Las búsquedas duran 60 segundos y las cotizaciones 5 segundos con una pequeña variación. Las cargas simultáneas se agrupan por proceso. Si la caché falla se consulta SQL.
+- Reservas, órdenes e historial financiero leen el primario. El reader admite retraso en precios visualizados y catálogo. El motor usa el precio del primario.
+- En local se usa LISTEN/NOTIFY. En AWS el registro de conexiones en PostgreSQL combina cambios sucesivos por revisión. Al crecer medir el costo del trigger por símbolo, el retraso de entrega y las conexiones por proceso. El siguiente paso para símbolos masivos sería separar el registro y distribuir por pub/sub.
+- Observar latencia p95, espera de locks, uso de conexiones, ACU y antigüedad de mensajes antes de particionar. Ejecutar `EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM search_assets('banco');` contra un catálogo representativo. Un scan secuencial sobre 66 filas es razonable.
+
+## Evolución
+
+Las dos versiones se mantienen en paralelo. Agregar campos opcionales conserva la versión. Para retirar una ruta, publicar la guía de migración y emitir `Deprecation` y `Sunset` al menos 90 días antes del retiro. Actualmente no hay rutas deprecadas. El despliegue de una imagen no cambia la versión pública.
+
+Referencias de diseño y discusión en [System Design School](https://systemdesignschool.io/problems/robinhood/solution), [DEV](https://dev.to/gowthampotureddi/design-a-stock-trading-app-the-system-design-interview-walkthrough-4a78), [Observer en LeetCode](https://leetcode.com/discuss/post/613466/design-a-stock-trading-system/) y [Silver.dev](https://docs.silver.dev/interview-ready/system-design-interviews/system-design-meta).
