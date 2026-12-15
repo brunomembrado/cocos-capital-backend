@@ -10,3 +10,6 @@ coverage
 *.tfplan
 .DS_Store
 .git
+
+!db/rds.pem
+infra/socket.zip

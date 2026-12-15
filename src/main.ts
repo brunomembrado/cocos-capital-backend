@@ -1,3 +1,5 @@
+import { broadcast } from "./adapters/socket";
+import { ApiGatewayManagementApiClient } from "@aws-sdk/client-apigatewaymanagementapi";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter } from "@nestjs/platform-fastify";
@@ -24,6 +26,12 @@ export async function main(env: NodeJS.ProcessEnv) {
     return;
   }
   if (role === "execution") {
+    if (env.WS_ENDPOINT) {
+      const gateway = new ApiGatewayManagementApiClient({
+        endpoint: env.WS_ENDPOINT,
+      });
+      interval(() => broadcast(db, gateway), 500);
+    }
     if (env.QUEUE) {
       const sqs = new SQSClient({});
       interval(() => relay(db, sqs, env.QUEUE!), 100);

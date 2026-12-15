@@ -45,7 +45,7 @@ test("compose independent services", async () => {
   });
   expect(await identity.mock.calls.at(-1)[2]("jwt")).toEqual({ sub: "ok" });
   for (const env of [
-    { ROLE: "execution", QUEUE: "fifo" },
+    { ROLE: "execution", WS_ENDPOINT: "https://example.com", QUEUE: "fifo" },
     { ROLE: "execution" },
     { ROLE: "simulator" },
     { ROLE: "market" },
@@ -55,3 +55,4 @@ test("compose independent services", async () => {
   expect(relay).toHaveBeenCalledTimes(1);
   expect(mockListen).toHaveBeenCalledWith(3000, "0.0.0.0");
 });
+jest.mock("../src/adapters/socket", () => ({ broadcast: jest.fn() }));

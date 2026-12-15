@@ -9,3 +9,6 @@ coverage
 .terraform
 *.tfplan
 .DS_Store
+
+!db/rds.pem
+infra/socket.zip
