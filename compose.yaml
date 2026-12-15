@@ -1,3 +1,15 @@
+x-service: &service
+  image: cocos-backend:local
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+    cache: {condition: service_started}
+  environment: &env
+    PGHOST: db
+    PGUSER: postgres
+    PGDATABASE: cocos
+    PGPASSWORD: local
+    CACHE_HOST: cache
+    MODE: local
 services:
   db:
     image: postgres:17-alpine
@@ -9,5 +21,31 @@ services:
     volumes: [data:/var/lib/postgresql/data]
   cache:
     image: redis:7-alpine
+  migrate:
+    build: .
+    image: cocos-backend:local
+    depends_on:
+      db: {condition: service_healthy}
+    environment: {<<: *env, SEED: demo}
+    command: ["node","db/migrate.cjs"]
+  read:
+    <<: *service
+    environment: {<<: *env, ROLE: read}
+    ports: ["127.0.0.1:${READ_PORT:-3301}:3000"]
+  trading:
+    <<: *service
+    environment: {<<: *env, ROLE: trading}
+    ports: ["127.0.0.1:${TRADE_PORT:-3302}:3000"]
+  execution:
+    <<: *service
+    environment: {<<: *env, ROLE: execution}
+  simulator:
+    <<: *service
+    environment: {<<: *env, ROLE: simulator}
+    profiles: [sim]
+  market:
+    <<: *service
+    environment: {<<: *env, ROLE: market}
+    profiles: [live]
 volumes:
   data:

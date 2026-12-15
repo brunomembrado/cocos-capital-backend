@@ -5,7 +5,7 @@
     "strict": true,
     "isolatedModules": true,
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
+    "emitDecoratorMetadata": false,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "rootDir": "src",

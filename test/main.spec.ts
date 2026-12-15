@@ -1,0 +1,57 @@
+const mockQuery = jest.fn().mockResolvedValue({ rows: [{ audit: 0 }] });
+const mockListen = jest.fn();
+const mockClient = { connect: jest.fn(), query: mockQuery, on: jest.fn() };
+jest.mock("pg", () => ({
+  Pool: jest.fn(() => ({ query: mockQuery })),
+  Client: jest.fn(() => mockClient),
+}));
+jest.mock("ioredis", () => ({ Redis: jest.fn(), Cluster: jest.fn() }));
+jest.mock("@nestjs/core", () => ({
+  NestFactory: {
+    create: jest.fn(async () => ({
+      listen: mockListen,
+      getHttpServer: jest.fn(),
+    })),
+  },
+}));
+jest.mock("@nestjs/platform-fastify", () => ({ FastifyAdapter: jest.fn() }));
+jest.mock("./../src/adapters/worker", () => ({
+  relay: jest.fn(),
+  interval: jest.fn(),
+}));
+jest.mock("./../src/adapters/cache", () => ({
+  Cache: jest.fn(),
+  ingest: jest.fn(),
+}));
+jest.mock("./../src/adapters/auth", () => ({ identity: jest.fn() }));
+jest.mock("./../src/adapters/stream", () => ({ localStream: jest.fn() }));
+jest.mock("ws", () => ({ WebSocketServer: jest.fn() }));
+jest.mock("jose", () => ({
+  createRemoteJWKSet: jest.fn(),
+  jwtVerify: jest.fn(async () => ({ payload: { sub: "ok" } })),
+}));
+test("compose independent services", async () => {
+  const { main } = require("../src/main");
+  const { identity } = require("../src/adapters/auth");
+  const { interval, relay } = require("../src/adapters/worker");
+  await main({ ROLE: "read", MODE: "local" });
+  mockClient.on.mock.calls[0][1]({ payload: "1:1" });
+  await expect(identity.mock.calls.at(-1)[2]("bad")).rejects.toThrow();
+  await main({
+    ROLE: "trading",
+    ISSUER: "https://issuer",
+    READER_HOST: "replica",
+    CACHE_TLS: "1",
+  });
+  expect(await identity.mock.calls.at(-1)[2]("jwt")).toEqual({ sub: "ok" });
+  for (const env of [
+    { ROLE: "execution", QUEUE: "fifo" },
+    { ROLE: "execution" },
+    { ROLE: "simulator" },
+    { ROLE: "market" },
+  ])
+    await main(env);
+  for (const [run] of interval.mock.calls) await run();
+  expect(relay).toHaveBeenCalledTimes(1);
+  expect(mockListen).toHaveBeenCalledWith(3000, "0.0.0.0");
+});

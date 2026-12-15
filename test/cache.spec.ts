@@ -23,3 +23,10 @@ test("updates invalidate quote cache", async () => {
   expect(c.del).toHaveBeenCalledWith("quote:PAMP");
   await expect(ingest(db, c, async () => Response.error())).rejects.toThrow();
 });
+test("default feed rejects non price responses", async () => {
+  const stub = jest.spyOn(global, "fetch").mockResolvedValue(Response.error());
+  await expect(
+    ingest({ query: jest.fn() }, { del: jest.fn() }),
+  ).rejects.toThrow();
+  stub.mockRestore();
+});
