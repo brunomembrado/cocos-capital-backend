@@ -1,4 +1,5 @@
 x-service: &service
+  pull_policy: never
   image: cocos-backend:local
   depends_on:
     migrate: {condition: service_completed_successfully}

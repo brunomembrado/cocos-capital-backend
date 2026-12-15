@@ -128,3 +128,19 @@ assert.equal((await call("v2/portfolio")).available, "996296.60");
 console.log(
   "PASS · seed, search, WS, isolation, retries, races, holds and partial fills",
 );
+const sellLimit = await call("v2/orders", {
+  ...buy,
+  side: "SELL",
+  size: 2,
+  type: "LIMIT",
+  price: 10000,
+});
+const cancelPath = "v2/orders/" + sellLimit.id;
+assert.equal((await call(cancelPath + "/cancel", {})).status, "CANCEL_PENDING");
+for (let i = 0; i < 60; i++) {
+  if ((await call(cancelPath)).status === "CANCELLED") break;
+  await sleep(250);
+}
+assert.equal((await call(cancelPath)).status, "CANCELLED");
+assert.equal((await call("v2/portfolio")).positions[0].available, 4);
+console.log("PASS · asynchronous cancellation releases shares");

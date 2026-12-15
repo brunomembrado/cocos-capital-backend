@@ -28,7 +28,7 @@ export class Cache {
   }
 }
 const feed = z.array(
-  z.object({ symbol: z.string(), c: z.number().positive().nullable() }),
+  z.object({ symbol: z.string(), c: z.number().nullable() }),
 );
 export async function ingest(
   db: Database,
@@ -42,7 +42,9 @@ export async function ingest(
   const prices = feed.parse(await response.json());
   const changes = await db.query(
     `insert into marketdata(instrumentid,date,close,previousclose,source,observed)
- select q.id,current_date,d.c,case when q.date=current_date then q.previousclose else q.close end,'data912',now()
+ select q.id,current_date,d.c,case when q.source<>'data912' then null
+ when q.date=current_date then q.previousclose
+ when q.date>=current_date-4 then q.close end,'data912',now()
  from jsonb_to_recordset($1::jsonb) as d(symbol text,c numeric) join quotes q on q.ticker=d.symbol
  where d.c>0 and q.type='ACCIONES' and (q.date is distinct from current_date or q.close is distinct from round(d.c,2))
  returning (select ticker from instruments where id=instrumentid) ticker`,
