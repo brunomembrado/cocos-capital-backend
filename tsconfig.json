@@ -3,6 +3,7 @@
     "target": "ES2022",
     "module": "Node16",
     "strict": true,
+    "isolatedModules": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "esModuleInterop": true,
