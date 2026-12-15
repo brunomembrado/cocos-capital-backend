@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import WebSocket from "ws";
+const read = "http://127.0.0.1:" + (process.env.READ_PORT || 3301);
+const write = "http://127.0.0.1:" + (process.env.TRADE_PORT || 3302);
+async function call(
+  path,
+  body,
+  key = randomUUID(),
+  status = body ? 201 : 200,
+  user = 1,
+) {
+  const res = await fetch(
+    (body && !path.endsWith("tickets") ? write : read) + "/api/" + path,
+    {
+      method: body ? "POST" : "GET",
+      headers: {
+        "content-type": "application/json",
+        "x-demo-user": String(user),
+        "idempotency-key": key,
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  const result = await res.json();
+  assert.equal(res.status, status, JSON.stringify(result));
+  return result;
+}
+for (const host of [read, write]) {
+  for (let i = 0; i < 60; i++) {
+    if (
+      await fetch(host + "/health")
+        .then((r) => r.ok)
+        .catch(() => false)
+    )
+      break;
+    await sleep(500);
+  }
+}
+const base = await call("v1/portfolio");
+assert.deepEqual(
+  [base.cash, base.reserved, base.available, base.total],
+  ["753000.00", "125500.00", "627500.00", "889756.00"],
+);
+assert.deepEqual(
+  base.positions.map((p) => p.quantity),
+  [-10, 500, 40],
+);
+for (const [q, t] of [
+  ["pamp", "PAMP"],
+  ["banco macro", "BMA"],
+  ["compania", "INTR"],
+])
+  assert.equal(
+    (await call("v1/instruments?q=" + encodeURIComponent(q)))[0].ticker,
+    t,
+  );
+const ticket = await call("v1/tickets", {});
+const ws = new WebSocket(
+  read.replace("http", "ws") + "/ws?channel=portfolio&ticket=" + ticket.token,
+  { handshakeTimeout: 3000 },
+);
+const message = async () =>
+  JSON.parse(
+    (
+      await once(ws, "message", { signal: AbortSignal.timeout(5000) })
+    )[0].toString(),
+  ).data;
+assert.deepEqual(await message(), base);
+const buy = { type: "MARKET", side: "BUY", ticker: "PAMP", size: 500 },
+  key = randomUUID();
+const changed = message();
+const batch = await Promise.all(
+  Array.from({ length: 10 }, () => call("v1/orders", buy, key)),
+);
+assert.equal(new Set(batch.map((x) => x.id)).size, 1);
+assert.equal(batch[0].status, "FILLED");
+assert.equal((await changed).available, "164575.00");
+ws.close();
+await call("v1/orders", { ...buy, size: 2 }, key, 409);
+await call("v1/orders/" + batch[0].id, undefined, undefined, 404, 2);
+await call("v1/orders", { ...buy, amount: 1000 }, undefined, 400);
+const race = async (body) =>
+  assert.deepEqual(
+    (await Promise.all([call("v1/orders", body), call("v1/orders", body)]))
+      .map((x) => x.status)
+      .sort(),
+    ["FILLED", "REJECTED"],
+  );
+await race({ ...buy, size: 150 });
+await race({ ...buy, side: "SELL", size: 500 });
+assert.equal(
+  (await call("v1/orders", { ...buy, ticker: "PGR" })).reason,
+  "NO_PRICE",
+);
+assert.equal(
+  (await call("v1/orders", { ...buy, ticker: "BMA", side: "SELL", size: 1 }))
+    .status,
+  "REJECTED",
+);
+const limit = await call("v1/orders", {
+  ...buy,
+  size: undefined,
+  amount: "105.30",
+  type: "LIMIT",
+  price: 10,
+});
+assert.equal(limit.size, 10);
+assert.equal(
+  (await call("v1/orders/" + limit.id + "/cancel", {})).status,
+  "CANCELLED",
+);
+await call("v1/orders/" + limit.id + "/cancel", {}, undefined, 409);
+const v2 = await call("v2/orders", { ...buy, size: 4 });
+assert.equal(v2.status, "PENDING");
+const path = "v2/orders/" + v2.id;
+for (let i = 0; i < 60; i++) {
+  if ((await call(path)).status === "FILLED") break;
+  await sleep(250);
+}
+assert.deepEqual(
+  (await call(path + "/fills")).map((f) => f.qty),
+  [2, 2],
+);
+assert.equal((await call("v2/portfolio")).available, "996296.60");
+console.log(
+  "PASS · seed, search, WS, isolation, retries, races, holds and partial fills",
+);
