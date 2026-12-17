@@ -90,9 +90,9 @@ bash test/deployment.sh
 pnpm audit --prod
 ```
 
-El umbral unitario es 100% de líneas, sentencias, funciones y ramas de `src/**/*.ts`. Los tests de arranque aíslan servicios externos. El SQL, la migración, Docker y Terraform se comprueban por separado. `test/verify.sh` crea su propio proyecto Compose con PostgreSQL y Redis en los puertos de API 13301 y 13302. Al terminar elimina solamente su volumen temporal. `pnpm e2e` por sí solo modifica la cuenta del servidor indicado y presupone una base recién cargada.
+El umbral unitario es 100% de líneas, sentencias, funciones y ramas de `src/**/*.ts`. Los tests de arranque aíslan servicios externos. El SQL, la migración, Docker y Terraform se comprueban por separado. `test/verify.sh` crea su propio proyecto Compose con PostgreSQL y Redis en los puertos de API 13301 y 13302. Al terminar elimina solamente su volumen temporal. `pnpm e2e` ejecuta el mismo script aislado para preservar las operaciones de la demo.
 
-La regresión comprueba las 17 operaciones contra sus esquemas de respuesta OpenAPI, incluye reintentos y carreras, recorre el WebSocket y verifica el ledger, la correlación de logs y la recuperación al caer Redis. `test/roles.sh` prueba los [permisos de los seis servicios](docs/roles.md) en otro PostgreSQL efímero. `test/deployment.sh` simula AWS y Docker para probar los caminos de despliegue y reversión.
+Un emisor local de prueba firma tokens RS256 efímeros para verificar firma, vencimiento, emisor, cliente, scope y asociación de cuenta sobre la imagen de producción. La regresión comprueba las 17 operaciones contra sus esquemas de respuesta OpenAPI, incluye reintentos y carreras, recorre el WebSocket y verifica el ledger, la correlación de logs y la recuperación al caer Redis. `test/roles.sh` prueba los [permisos de los seis servicios](docs/roles.md) en otro PostgreSQL efímero. `test/deployment.sh` simula AWS y Docker para probar los caminos de despliegue y reversión.
 
 ### Procedencia de los datos
 
@@ -109,6 +109,6 @@ Cada respuesta incluye `X-Request-Id` y `X-Trace-Id`. Para una orden V2, agregar
 
 ### Carga
 
-Para medir lecturas con k6 frente a la instancia local ejecutar `k6 run test/load.js`. En una corrida de 30 segundos y 20 usuarios virtuales sobre Docker con el fixture chico se registraron 6870 solicitudes, p95 de 10,85 ms y cero errores HTTP. Esa muestra no estima la capacidad de producción.
+Para medir lecturas con k6 frente a la instancia local ejecutar `k6 run test/load.js`. El 17 de diciembre de 2026 se midieron 5.778 solicitudes, p95 de 91,38 ms y cero errores HTTP con 20 usuarios virtuales durante 30 segundos en Docker local y el conjunto de datos de ejemplo. Esa muestra no estima la capacidad de producción.
 
 Para detener sin perder los datos ejecutar `docker compose --profile sim down`. El perfil de precios se detiene con `docker compose -p cocoslive --profile live --profile sim down`.

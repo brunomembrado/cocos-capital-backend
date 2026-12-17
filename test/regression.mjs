@@ -4,10 +4,15 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
+assert.match(
+  process.env.COMPOSE_PROJECT_NAME ?? "",
+  /^cocoscheck[0-9]+$/,
+  "Run pnpm e2e to use a disposable database",
+);
 const traceId = "901da9cffc8e47208956cdfe94453f17";
 const requestId = "demo-order-42";
-const read = "http://127.0.0.1:" + (process.env.READ_PORT || 3301);
-const write = "http://127.0.0.1:" + (process.env.TRADE_PORT || 3302);
+const read = "http://127.0.0.1:" + process.env.READ_PORT;
+const write = "http://127.0.0.1:" + process.env.TRADE_PORT;
 async function call(
   path,
   body,

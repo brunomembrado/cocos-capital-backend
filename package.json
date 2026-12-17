@@ -5,7 +5,7 @@
     "build": "tsc",
     "test": "jest --runInBand --coverage",
     "start": "node dist/main.js",
-    "e2e": "node test/regression.mjs"
+    "e2e": "bash test/verify.sh"
   },
   "dependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.1189.0",

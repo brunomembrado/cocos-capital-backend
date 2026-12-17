@@ -135,9 +135,12 @@ test("translate known command failures and keep infrastructure errors private", 
   }
 });
 test("cloud validates access token and ignores spoofed account", async () => {
-  const verify = jest
-    .fn()
-    .mockResolvedValue({ sub: "A", client_id: "ok", token_use: "access" });
+  const verify = jest.fn().mockResolvedValue({
+    sub: "A",
+    client_id: "ok",
+    token_use: "access",
+    scope: "openid trading/access",
+  });
   expect(await identity(access, { MODE: "local" }, verify)(r)).toBe(1);
   expect(
     await identity(
@@ -147,7 +150,18 @@ test("cloud validates access token and ignores spoofed account", async () => {
     )({ headers: { authorization: "Bearer token", "x-demo-user": "2" } }),
   ).toBe(1);
   expect(verify).toHaveBeenCalledWith("token");
-  for (const data of [{}, { sub: "A" }, { sub: "A", token_use: "access" }]) {
+  for (const data of [
+    {},
+    { sub: "A" },
+    { sub: "A", token_use: "access" },
+    { sub: "A", token_use: "access", client_id: "ok" },
+    {
+      sub: "A",
+      token_use: "access",
+      client_id: "ok",
+      scope: "trading/access-other",
+    },
+  ]) {
     verify.mockResolvedValueOnce(data);
     await expect(
       identity(access, { CLIENT_ID: "ok" }, verify)(r),
