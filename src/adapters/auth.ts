@@ -1,8 +1,8 @@
 import { UnauthorizedException } from "@nestjs/common";
-import { Database } from "../application/reads";
+import type { Access } from "../application/ports";
 import { id } from "../domain/order";
 export function identity(
-  db: Database,
+  access: Pick<Access, "userForSubject">,
   env: NodeJS.ProcessEnv,
   verify: (
     token: string,
@@ -29,13 +29,7 @@ export function identity(
         client_id !== env.CLIENT_ID
       )
         throw Error();
-      return id.parse(
-        (
-          await db.query("select userid from identities where subject=$1", [
-            sub,
-          ])
-        ).rows[0].userid,
-      );
+      return id.parse(await access.userForSubject(sub));
     } catch {
       throw new UnauthorizedException();
     }

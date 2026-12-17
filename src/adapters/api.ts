@@ -1,117 +1,90 @@
 import { Controller, Get, Post, Req, HttpException } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
-import { order, id, ticker } from "../domain/order";
-import { Reads, Database } from "../application/reads";
-import { Cache } from "./cache";
+import type { Reads } from "../application/reads";
+import type { Trading } from "../application/trading";
+import { CommandError, type Access, type Version } from "../application/ports";
 
-type Request = Pick<FastifyRequest, "headers" | "params" | "query" | "body">;
-export function api(
-  db: Database,
-  reads: Reads,
-  cache: Cache,
-  auth: (r: Request) => Promise<number>,
-  write: boolean,
+type Request = Pick<
+  FastifyRequest<{
+    Params: { v: unknown; id?: unknown; ticker?: unknown };
+    Querystring: { q?: unknown; cursor?: unknown };
+  }>,
+  "headers" | "params" | "query" | "body"
+>;
+type Authenticate = (r: Request) => Promise<number>;
+const commandStatus = {
+  not_found: 404,
+  conflict: 409,
+  invalid_order: 422,
+  unavailable: 503,
+};
+const versions = z.enum(["v1", "v2"]);
+
+async function handle(
+  auth: Authenticate,
+  r: Request,
+  action: (user: number, version: Version) => Promise<unknown>,
 ) {
-  async function handle(
-    r: Request,
-    action: (u: number, v: number, p: any, q: any) => Promise<unknown>,
-  ) {
-    try {
-      const params = r.params as any;
-      const v = z.enum(["v1", "v2"]).parse(params.v);
-      const data = await action(
-        await auth(r),
-        Number(v.slice(1)),
-        params,
-        r.query,
-      );
-      if (!data) throw new HttpException("Not found", 404);
-      return data;
-    } catch (e: any) {
-      if (e instanceof z.ZodError)
-        throw new HttpException("Invalid request", 400);
-      if (["P0404", "P0409", "P0422"].includes(e.code))
-        throw new HttpException(e.message, Number(e.code.slice(2)));
-      throw e;
-    }
+  try {
+    const version = versions.parse(r.params.v) === "v1" ? 1 : 2;
+    const data = await action(await auth(r), version);
+    if (data === undefined) throw new HttpException("Not found", 404);
+    return data;
+  } catch (error) {
+    if (error instanceof z.ZodError)
+      throw new HttpException("Invalid request", 400);
+    if (error instanceof CommandError)
+      throw new HttpException(error.reason, commandStatus[error.reason]);
+    throw error;
   }
+}
+
+export function readController(reads: Reads, auth: Authenticate) {
   @Controller("api/:v")
   class ReadController {
     @Get("portfolio") portfolio(@Req() r: Request) {
-      return handle(r, (u, v) => reads.portfolio(u, v));
+      return handle(auth, r, (u, v) => reads.portfolio(u, v));
     }
     @Get("instruments") instruments(@Req() r: Request) {
-      return handle(r, async (_, v, p, q) => {
-        const term = z
-          .string()
-          .trim()
-          .min(1)
-          .max(64)
-          .regex(/^[\p{L}\p{N} .&-]+$/u)
-          .parse(q.q)
-          .toLowerCase();
-        return cache.read("search:" + term, 60, () => reads.search(term));
-      });
+      return handle(auth, r, () => reads.search(r.query.q));
     }
     @Get("quotes/:ticker") quotes(@Req() r: Request) {
-      return handle(r, async (_, v, p) => {
-        const t = ticker.parse(p.ticker);
-        return cache.read("quote:" + t, 5, () => reads.quote(t));
-      });
+      return handle(auth, r, () => reads.quote(r.params.ticker));
     }
     @Get("orders") orders(@Req() r: Request) {
-      return handle(r, (u, v, p, q) =>
-        reads.orders(u, v, id.default(2147483647).parse(q.cursor)),
-      );
+      return handle(auth, r, (u, v) => reads.orders(u, v, r.query.cursor));
     }
     @Get("orders/:id") single(@Req() r: Request) {
-      return handle(r, (u, v, p) => reads.order(u, v, id.parse(p.id)));
+      return handle(auth, r, (u, v) => reads.order(u, v, r.params.id));
     }
     @Get("orders/:id/fills") executions(@Req() r: Request) {
-      return handle(r, async (u, v, p) =>
-        v === 2 ? reads.fills(u, id.parse(p.id)) : undefined,
-      );
+      return handle(auth, r, (u, v) => reads.fills(u, v, r.params.id));
     }
     @Post("tickets") tickets(@Req() r: Request) {
-      return handle(
-        r,
-        async (u, v) =>
-          (
-            await db.query(
-              "insert into tickets(userid,version) values($1,$2) returning token,expires",
-              [u, v],
-            )
-          ).rows[0],
-      );
+      return handle(auth, r, (u, v) => reads.issueTicket(u, v));
     }
   }
+  return ReadController;
+}
+export function tradingController(trading: Trading, auth: Authenticate) {
   @Controller("api/:v")
   class WriteController {
     @Post(["orders", "orders/:id/cancel"]) submit(@Req() r: Request) {
-      return handle(r, async (u, v, p) => {
-        const key = z
-          .string()
-          .regex(/^[\w.:-]{1,128}$/)
-          .parse(r.headers["idempotency-key"]);
-        const args = [
-          u,
-          v,
-          key,
-          p.id ? null : order.parse(r.body),
-          p.id ? id.parse(p.id) : null,
-        ];
-        return (await db.query("select trade($1,$2,$3,$4,$5) result", args))
-          .rows[0].result;
-      });
+      return handle(auth, r, (u, v) =>
+        trading.submit(u, v, r.headers["idempotency-key"], r.body, r.params.id),
+      );
     }
   }
+  return WriteController;
+}
+export function healthController(access: Pick<Access, "check">) {
   @Controller()
   class Health {
     @Get("health") async health() {
-      await db.query("select 1");
+      await access.check();
       return { ok: true };
     }
   }
-  return [write ? WriteController : ReadController, Health];
+  return Health;
 }

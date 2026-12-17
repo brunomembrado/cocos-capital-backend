@@ -1,18 +1,18 @@
 import { WebSocketServer } from "ws";
-import { Reads, Database } from "../application/reads";
+import type { Tickets } from "../application/ports";
+import type { StreamStore } from "../application/stream";
 import { redeem, snapshot, channel } from "../application/stream";
 import { EventEmitter } from "node:events";
 export function localStream(
   server: WebSocketServer,
   changes: EventEmitter,
-  db: Database,
-  reads: Reads,
+  reads: StreamStore & Pick<Tickets, "consume">,
 ) {
   server.on("connection", async (ws, req) => {
     try {
       const url = new URL(req.url!, "http://localhost");
       const { userid, version } = await redeem(
-        db,
+        reads,
         url.searchParams.get("ticket")!,
       );
       const topic = channel.parse(url.searchParams.get("channel"));

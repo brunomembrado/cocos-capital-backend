@@ -1,5 +1,5 @@
 import { redeem, snapshot } from "../src/application/stream";
-import { Reads } from "../src/application/reads";
+import { PostgresReads } from "../src/adapters/postgres";
 import { randomUUID } from "node:crypto";
 test("tickets expire, streams scoped by account", async () => {
   const db = {
@@ -10,10 +10,9 @@ test("tickets expire, streams scoped by account", async () => {
       .mockResolvedValue({ rows: [{ data: 42 }] }),
   };
   const token = randomUUID();
-  expect(await redeem(db, token)).toEqual({ userid: 1 });
-  await expect(redeem(db, token)).rejects.toThrow();
+  const reads = new PostgresReads(db, db);
+  expect(await redeem(reads, token)).toEqual({ userid: 1 });
+  await expect(redeem(reads, token)).rejects.toThrow();
   for (const topic of ["orders", "portfolio", "quote:BMA"])
-    expect(
-      JSON.parse(await snapshot(new Reads(db, db), 1, 2, topic)).channel,
-    ).toBe(topic);
+    expect(JSON.parse(await snapshot(reads, 1, 2, topic)).channel).toBe(topic);
 });

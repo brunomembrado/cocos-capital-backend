@@ -1,3 +1,4 @@
+import { registerHttpLogs, SafeNestLogger } from "./adapters/http-logs";
 import { broadcast } from "./adapters/socket";
 import { ApiGatewayManagementApiClient } from "@aws-sdk/client-apigatewaymanagementapi";
 import { Module } from "@nestjs/common";
@@ -11,9 +12,30 @@ import { SQSClient } from "@aws-sdk/client-sqs";
 import { Reads } from "./application/reads";
 import { Cache, ingest } from "./adapters/cache";
 import { identity } from "./adapters/auth";
-import { api } from "./adapters/api";
+import {
+  readController,
+  tradingController,
+  healthController,
+} from "./adapters/api";
+import {
+  PostgresAccess,
+  PostgresReads,
+  PostgresTrading,
+  audit,
+} from "./adapters/postgres";
+import { Trading } from "./application/trading";
+import { logEvent } from "./application/request-context";
 import { localStream } from "./adapters/stream";
-import { interval, relay } from "./adapters/worker";
+import { interval, relay, runStep } from "./adapters/worker";
+function cacheConnection(env: NodeJS.ProcessEnv) {
+  const host = env.CACHE_HOST!;
+  return env.CACHE_TLS
+    ? new Cluster([{ host, port: 6379 }], {
+        redisOptions: { tls: {}, password: env.CACHE_PASSWORD },
+        enableOfflineQueue: false,
+      })
+    : new Redis({ host, maxRetriesPerRequest: 1 });
+}
 export async function main(env: NodeJS.ProcessEnv) {
   const db = new Pool({
     max: 10,
@@ -22,7 +44,7 @@ export async function main(env: NodeJS.ProcessEnv) {
   });
   const role = env.ROLE;
   if (role === "simulator") {
-    interval(() => db.query("select simulate()"), 250);
+    interval(() => runStep(db, "simulate"), 250);
     return;
   }
   if (role === "execution") {
@@ -36,28 +58,31 @@ export async function main(env: NodeJS.ProcessEnv) {
       const sqs = new SQSClient({});
       interval(() => relay(db, sqs, env.QUEUE!), 100);
     }
-    interval(() => db.query("select reconcile()"), 300);
+    interval(() => runStep(db, "reconcile"), 300);
     interval(async () => {
-      const result = await db.query("select audit()");
-      console.log(JSON.stringify(result.rows[0]));
+      const discrepancies = await audit(db);
+      logEvent("ledger.audit", {
+        audit: discrepancies,
+        level: discrepancies > 0 ? "error" : "info",
+      });
     }, 15000);
     return;
   }
-  const host = env.CACHE_HOST!;
-  const redis = env.CACHE_TLS
-    ? new Cluster([{ host, port: 6379 }], {
-        redisOptions: { tls: {}, password: env.CACHE_PASSWORD },
-        enableOfflineQueue: false,
-      })
-    : new Redis({ host, maxRetriesPerRequest: 1 });
   if (role === "market") {
+    const redis = cacheConnection(env);
     interval(() => ingest(db, redis), 60000);
     return;
   }
-  const reader = env.READER_HOST
-    ? new Pool({ host: env.READER_HOST, max: 5 })
-    : db;
-  const reads = new Reads(db, reader);
+  const reader =
+    role === "read" && env.READER_HOST
+      ? new Pool({
+          host: env.READER_HOST,
+          max: 5,
+          connectionTimeoutMillis: 5000,
+          statement_timeout: 5000,
+        })
+      : db;
+  const reads = new PostgresReads(db, reader);
   const issuer = env.ISSUER;
   let verify = async (_token: string): Promise<{ sub?: string }> => {
     throw Error("Missing issuer");
@@ -74,19 +99,24 @@ export async function main(env: NodeJS.ProcessEnv) {
         })
       ).payload;
   }
-  const controllers = api(
-    db,
-    reads,
-    new Cache(redis),
-    identity(db, env, verify),
-    role === "trading",
-  );
+  const access = new PostgresAccess(db);
+  const auth = identity(access, env, verify);
+  const controllers = [
+    healthController(access),
+    role === "trading"
+      ? tradingController(new Trading(new PostgresTrading(db)), auth)
+      : readController(new Reads(reads, new Cache(cacheConnection(env))), auth),
+  ];
   @Module({ controllers })
   class App {}
-  const app = await NestFactory.create(
-    App,
-    new FastifyAdapter({ bodyLimit: 16384 }),
+  const adapter = new FastifyAdapter({ bodyLimit: 16384 });
+  registerHttpLogs(
+    adapter.getInstance(),
+    role === "trading" ? "trading" : "read",
   );
+  const app = await NestFactory.create(App, adapter, {
+    logger: new SafeNestLogger({ json: true }),
+  });
   if (role === "read" && env.MODE === "local") {
     const changes = new EventEmitter();
     const client = new Client();
@@ -100,7 +130,6 @@ export async function main(env: NodeJS.ProcessEnv) {
         maxPayload: 1024,
       }),
       changes,
-      db,
       reads,
     );
   }

@@ -14,9 +14,14 @@ jest.mock("@nestjs/core", () => ({
     })),
   },
 }));
-jest.mock("@nestjs/platform-fastify", () => ({ FastifyAdapter: jest.fn() }));
+jest.mock("@nestjs/platform-fastify", () => ({
+  FastifyAdapter: jest.fn(() => ({
+    getInstance: () => ({ addHook: jest.fn() }),
+  })),
+}));
 jest.mock("./../src/adapters/worker", () => ({
   relay: jest.fn(),
+  runStep: jest.fn(),
   interval: jest.fn(),
 }));
 jest.mock("./../src/adapters/cache", () => ({
@@ -33,12 +38,13 @@ jest.mock("jose", () => ({
 test("compose independent services", async () => {
   const { main } = require("../src/main");
   const { identity } = require("../src/adapters/auth");
-  const { interval, relay } = require("../src/adapters/worker");
+  const { interval, relay, runStep } = require("../src/adapters/worker");
   await main({ ROLE: "read", MODE: "local" });
   mockClient.on.mock.calls[0][1]({ payload: "1:1" });
   await expect(identity.mock.calls.at(-1)[2]("bad")).rejects.toThrow();
+  await main({ ROLE: "trading" });
   await main({
-    ROLE: "trading",
+    ROLE: "read",
     ISSUER: "https://issuer",
     READER_HOST: "replica",
     CACHE_TLS: "1",
@@ -51,7 +57,20 @@ test("compose independent services", async () => {
     { ROLE: "market" },
   ])
     await main(env);
+  const logs = jest.spyOn(console, "log").mockImplementation(() => {});
+  mockQuery.mockResolvedValueOnce({ rows: [{ audit: "3" }] });
   for (const [run] of interval.mock.calls) await run();
+  expect(runStep).toHaveBeenCalledWith(expect.anything(), "simulate");
+  expect(runStep).toHaveBeenCalledWith(expect.anything(), "reconcile");
+  expect(logs.mock.calls.map(([entry]) => JSON.parse(entry))).toEqual([
+    expect.objectContaining({
+      event: "ledger.audit",
+      level: "error",
+      audit: 3,
+    }),
+    expect.objectContaining({ event: "ledger.audit", level: "info", audit: 0 }),
+  ]);
+  logs.mockRestore();
   expect(relay).toHaveBeenCalledTimes(1);
   expect(mockListen).toHaveBeenCalledWith(3000, "0.0.0.0");
 });

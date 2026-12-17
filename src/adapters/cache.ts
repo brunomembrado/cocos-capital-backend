@@ -1,12 +1,13 @@
 import type { Redis } from "ioredis";
-import { Database } from "../application/reads";
+import type { Database } from "./postgres";
+import type { ReadCache } from "../application/ports";
 import { z } from "zod";
-export class Cache {
+export class Cache implements ReadCache {
   private pending = new Map<string, Promise<unknown>>();
   constructor(private redis: Pick<Redis, "get" | "set">) {}
-  async read(key: string, ttl: number, load: () => Promise<unknown>) {
+  async read<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
     const hit = await this.redis.get(key).catch(() => null);
-    if (hit) return JSON.parse(hit);
+    if (hit) return JSON.parse(hit) as T;
     if (!this.pending.has(key)) {
       const result = load()
         .then(async (value) => {
@@ -24,7 +25,7 @@ export class Cache {
         .finally(() => this.pending.delete(key));
       this.pending.set(key, result);
     }
-    return this.pending.get(key);
+    return this.pending.get(key) as Promise<T>;
   }
 }
 const feed = z.array(
@@ -40,7 +41,7 @@ export async function ingest(
   });
   if (!response.ok) throw Error("Data912 unavailable");
   const prices = feed.parse(await response.json());
-  const changes = await db.query(
+  const changes = await db.query<{ ticker: string }>(
     `insert into marketdata(instrumentid,date,close,previousclose,source,observed)
  select q.id,current_date,d.c,case when q.source<>'data912' then null
  when q.date=current_date then q.previousclose

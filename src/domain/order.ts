@@ -25,3 +25,5 @@ export const order = z
   })
   .refine((b) => (b.size === undefined) !== (b.amount === undefined))
   .refine((b) => (b.type === "LIMIT") === (b.price !== undefined));
+
+export type OrderInput = z.infer<typeof order>;

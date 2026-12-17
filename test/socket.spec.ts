@@ -22,11 +22,11 @@ test("socket lifecycle", async () => {
   expect((await invoke("$default", "")).statusCode).toBe(400);
 });
 test("push acknowledges revisions, removes stale sockets and retries other failures", async () => {
-  const client: any = {
+  const client = {
     send: jest
       .fn()
       .mockResolvedValueOnce(null)
-      .mockRejectedValueOnce({ name: "GoneException" })
+      .mockRejectedValueOnce(Object.assign(Error(), { name: "GoneException" }))
       .mockRejectedValueOnce(Error()),
   };
   const db = {

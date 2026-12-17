@@ -1,22 +1,19 @@
-import { Reads, Database } from "./reads";
+import type { AccountQueries, MarketQueries, Tickets, Version } from "./ports";
 import { z } from "zod";
 export const channel = z
   .string()
   .regex(/^(portfolio|orders|quote:[A-Z0-9.-]{1,10})$/);
-export async function redeem(db: Database, token: string) {
-  const user = (
-    await db.query(
-      "delete from tickets where token=$1 and expires>now() returning userid,version",
-      [z.uuid().parse(token)],
-    )
-  ).rows[0];
+export async function redeem(tickets: Pick<Tickets, "consume">, token: string) {
+  const user = await tickets.consume(z.uuid().parse(token));
   if (!user) throw Error("Expired ticket");
   return user;
 }
+export type StreamStore = Pick<AccountQueries, "orders" | "portfolio"> &
+  Pick<MarketQueries, "quote">;
 export async function snapshot(
-  reads: Reads,
+  reads: StreamStore,
   user: number,
-  v: number,
+  v: Version,
   topic: string,
 ) {
   channel.parse(topic);

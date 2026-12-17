@@ -8,7 +8,8 @@ import {
   PostToConnectionCommand,
 } from "@aws-sdk/client-apigatewaymanagementapi";
 import { channel, redeem, snapshot } from "../application/stream";
-import { Reads, Database } from "../application/reads";
+import { PostgresReads, type Database } from "./postgres";
+import type { Session } from "../application/ports";
 let pool: Pool;
 export async function handler(event: {
   requestContext: { routeKey: string; connectionId: string };
@@ -30,7 +31,7 @@ export async function handler(event: {
     try {
       const topic = channel.parse(event.queryStringParameters!.channel);
       const { userid, version } = await redeem(
-        pool,
+        new PostgresReads(pool, pool),
         event.queryStringParameters!.ticket,
       );
       await pool.query(
@@ -45,10 +46,12 @@ export async function handler(event: {
 }
 export async function broadcast(
   db: Database,
-  client: ApiGatewayManagementApiClient,
+  client: Pick<ApiGatewayManagementApiClient, "send">,
 ) {
-  const reads = new Reads(db, db);
-  const { rows } = await db.query(
+  const reads = new PostgresReads(db, db);
+  const { rows } = await db.query<
+    Session & { connection: string; revision: string; channel: string }
+  >(
     "select * from sockets where revision>delivered and expires>now() and expires<now()+interval '599 seconds' order by expires limit 50",
   );
   await Promise.all(
@@ -65,8 +68,8 @@ export async function broadcast(
           "update sockets set delivered=greatest(delivered,$2) where connection=$1",
           [s.connection, s.revision],
         );
-      } catch (e: any) {
-        if (e.name !== "GoneException") throw e;
+      } catch (e) {
+        if (!(e instanceof Error && e.name === "GoneException")) throw e;
         await db.query("delete from sockets where connection=$1", [
           s.connection,
         ]);
