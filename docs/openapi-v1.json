@@ -65,10 +65,27 @@
                           "returnPct": {
                             "type": ["number", "null"]
                           }
-                        }
+                        },
+                        "required": [
+                          "ticker",
+                          "quantity",
+                          "available",
+                          "reserved",
+                          "value",
+                          "anomaly",
+                          "dailyPct",
+                          "returnPct"
+                        ]
                       }
                     }
-                  }
+                  },
+                  "required": [
+                    "total",
+                    "available",
+                    "cash",
+                    "reserved",
+                    "positions"
+                  ]
                 }
               }
             }
@@ -118,7 +135,8 @@
                       "ticker": {
                         "type": "string"
                       }
-                    }
+                    },
+                    "required": ["id", "name", "ticker"]
                   }
                 }
               }
@@ -176,7 +194,15 @@
                     "observed": {
                       "type": ["string", "null"]
                     }
-                  }
+                  },
+                  "required": [
+                    "ticker",
+                    "close",
+                    "previousclose",
+                    "date",
+                    "source",
+                    "observed"
+                  ]
                 }
               }
             }
@@ -230,7 +256,7 @@
                         "type": "integer"
                       },
                       "price": {
-                        "type": ["number", "string", "null"]
+                        "type": ["string", "null"]
                       },
                       "side": {
                         "type": "string"
@@ -256,7 +282,22 @@
                       "datetime": {
                         "type": "string"
                       }
-                    }
+                    },
+                    "required": [
+                      "id",
+                      "userid",
+                      "version",
+                      "instrumentid",
+                      "price",
+                      "side",
+                      "type",
+                      "size",
+                      "filled",
+                      "status",
+                      "reason",
+                      "updated",
+                      "datetime"
+                    ]
                   }
                 }
               }
@@ -307,7 +348,7 @@
                       "type": "integer"
                     },
                     "price": {
-                      "type": ["number", "string", "null"]
+                      "type": ["string", "null"]
                     },
                     "side": {
                       "type": "string"
@@ -333,7 +374,22 @@
                     "datetime": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "required": [
+                    "id",
+                    "userid",
+                    "version",
+                    "instrumentid",
+                    "price",
+                    "side",
+                    "type",
+                    "size",
+                    "filled",
+                    "status",
+                    "reason",
+                    "updated",
+                    "datetime"
+                  ]
                 }
               }
             }
@@ -455,7 +511,7 @@
                       "type": "integer"
                     },
                     "price": {
-                      "type": ["number", "string", "null"]
+                      "type": ["string", "null"]
                     },
                     "side": {
                       "type": "string"
@@ -481,7 +537,22 @@
                     "datetime": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "required": [
+                    "id",
+                    "userid",
+                    "version",
+                    "instrumentid",
+                    "price",
+                    "side",
+                    "type",
+                    "size",
+                    "filled",
+                    "status",
+                    "reason",
+                    "updated",
+                    "datetime"
+                  ]
                 }
               }
             }
@@ -541,7 +612,7 @@
                       "type": "integer"
                     },
                     "price": {
-                      "type": ["number", "string", "null"]
+                      "type": ["string", "null"]
                     },
                     "side": {
                       "type": "string"
@@ -567,7 +638,22 @@
                     "datetime": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "required": [
+                    "id",
+                    "userid",
+                    "version",
+                    "instrumentid",
+                    "price",
+                    "side",
+                    "type",
+                    "size",
+                    "filled",
+                    "status",
+                    "reason",
+                    "updated",
+                    "datetime"
+                  ]
                 }
               }
             }
@@ -603,7 +689,8 @@
                     "expires": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "required": ["token", "expires"]
                 }
               }
             }

@@ -1,6 +1,8 @@
 const { Client } = require("pg"),
   fs = require("node:fs");
 (async () => {
+  if (process.env.PGHOST?.endsWith(".neon.tech"))
+    throw Error("Never migrate the challenge origin");
   const db = new Client();
   await db.connect();
   try {
@@ -20,6 +22,10 @@ const { Client } = require("pg"),
         ).rowCount
       ) {
         const sql = fs.readFileSync("db/" + file, "utf8");
+        if (file === "00.sql" && process.env.SEED === "neon") {
+          await require("./source.cjs")(db, sql);
+          continue;
+        }
         await db.query(
           file === "00.sql" && process.env.SEED !== "demo"
             ? sql.split("INSERT INTO users")[0] +
@@ -31,22 +37,12 @@ const { Client } = require("pg"),
         );
       }
     }
-    if (process.env.APP_PASSWORD) {
-      const { rows } = await db.query(
-        "select format('CREATE ROLE runtime LOGIN PASSWORD %L', $1::text) ddl where not exists(select from pg_roles where rolname='runtime')",
-        [process.env.APP_PASSWORD],
-      );
-      if (rows.length) await db.query(rows[0].ddl);
-      await db.query(`GRANT USAGE ON SCHEMA public TO runtime;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO runtime;
-GRANT INSERT,UPDATE ON orders,balances,outbox,reports TO runtime;
-GRANT INSERT ON ledger,fills,requests,marketdata TO runtime;
-GRANT INSERT,UPDATE,DELETE ON tickets,sockets TO runtime;
-GRANT UPDATE ON users TO runtime;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO runtime`);
-    }
+    await require("./roles.cjs")(db, process.env);
     await db.query("commit");
   } finally {
     await db.end();
   }
-})();
+})().catch((err) => {
+  console.error("Migration failed", err.code ?? err.name);
+  process.exitCode = 1;
+});
