@@ -2,11 +2,21 @@
 
 [![quality](https://github.com/brunomembrado/cocos-capital-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/brunomembrado/cocos-capital-backend/actions/workflows/ci.yml)
 
-Solución al [challenge de Cocos](https://github.com/cocoscap/cocos-challenge/blob/main/backend-challenge.md). V1 reproduce la consigna. V2 permite ver cómo se reserva el dinero y cómo cambia la tenencia cuando una orden se ejecuta en partes. Todas las operaciones son simuladas.
+Solución al [challenge de Cocos](https://github.com/cocos-capital/cocos-challenge/blob/main/backend-challenge.md). V1 reproduce la consigna. V2 permite ver cómo se reserva el dinero y cómo cambia la tenencia cuando una orden se ejecuta en partes. Todas las operaciones son simuladas.
 
-[OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Diseño e entrevista](docs/design.md) · [Operación en AWS](docs/aws.md)
+[OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Diseño y decisiones](docs/design.md) · [Operación en AWS](docs/aws.md)
 
-## Probar en dos minutos
+## Los tres endpoints del challenge
+
+| Requisito | Prueba local |
+| --- | --- |
+| Portfolio | [GET /api/v1/portfolio](http://127.0.0.1:3301/api/v1/portfolio) |
+| Buscar activos | [GET /api/v1/instruments?q=banco%20macro](http://127.0.0.1:3301/api/v1/instruments?q=banco%20macro) |
+| Enviar una orden | `POST http://127.0.0.1:3302/api/v1/orders` con el ejemplo de abajo |
+
+Con los datos originales de la cuenta 1 se esperan $753.000 en efectivo y $627.500 disponibles. Las dos compras LIMIT abiertas reservan $125.500. La posición histórica de −10 BMA se muestra con `anomaly: true` y se bloquean nuevas ventas de ese instrumento hasta recuperar tenencia disponible.
+
+## Probar en local
 
 Con Docker Compose v2 o superior, desde la raíz del repositorio, ejecutar
 
@@ -14,7 +24,7 @@ Con Docker Compose v2 o superior, desde la raíz del repositorio, ejecutar
 docker compose --profile sim up --build -d
 ```
 
-Esperar a que respondan ambos `/health`. Las migraciones se ejecutan una vez por volumen. El perfil `sim` activa el simulador de V2. Omitirlo si solo se evalúa V1. Los puertos se publican en loopback. En local, `X-Demo-User` permite elegir un usuario del fixture y vale 1 por defecto.
+Esperar a que respondan ambos `/health`. Las migraciones se ejecutan una vez por volumen. El perfil `sim` activa el simulador de V2. Se puede omitir para evaluar V1. Sin actividad del simulador o del conciliador durante 30 segundos, las altas nuevas en V2 responden 503 sin reservar fondos. Los puertos se publican en loopback. En local, `X-Demo-User` permite elegir un usuario del fixture y vale 1 por defecto.
 
 ```sh
 curl -s http://127.0.0.1:3301/api/v1/portfolio
@@ -71,13 +81,33 @@ Usar `source`, `date` y `observed` para distinguir origen, fecha y momento de in
 ## Pruebas
 
 ```sh
+pnpm install --frozen-lockfile
 pnpm build
 pnpm test
 bash test/verify.sh
+bash test/roles.sh
+bash test/deployment.sh
 pnpm audit --prod
 ```
 
 El umbral unitario es 100% de líneas, sentencias, funciones y ramas de `src/**/*.ts`. Los tests de arranque aíslan servicios externos. El SQL, la migración, Docker y Terraform se comprueban por separado. `test/verify.sh` crea su propio proyecto Compose con PostgreSQL y Redis en los puertos de API 13301 y 13302. Al terminar elimina solamente su volumen temporal. `pnpm e2e` por sí solo modifica la cuenta del servidor indicado y presupone una base recién cargada.
+
+La regresión comprueba las 17 operaciones contra sus esquemas de respuesta OpenAPI, incluye reintentos y carreras, recorre el WebSocket y verifica el ledger, la correlación de logs y la recuperación al caer Redis. `test/roles.sh` prueba los [permisos de los seis servicios](docs/roles.md) en otro PostgreSQL efímero. `test/deployment.sh` simula AWS y Docker para probar los caminos de despliegue y reversión.
+
+### Procedencia de los datos
+
+Compose arranca sin credenciales externas con [el SQL original](db/00.sql). La verificación opcional `bash test/verify.sh --neon` solicita la URL de Neon por entrada oculta. Abre una transacción de solo lectura, compara las cuatro tablas completas contra el SQL por ID y carga la instantánea en un PostgreSQL efímero. Las migraciones, las órdenes y las pruebas destructivas se ejecutan en esa copia local. La verificación del 17 de diciembre de 2026 dio coincidencia de los 4 usuarios, 66 instrumentos, 126 precios y 11 órdenes. La URL queda fuera de GitHub Actions y del repositorio.
+
+### Seguir una solicitud
+
+```sh
+curl -i -H 'X-Request-Id: muestra-42' http://127.0.0.1:3301/api/v1/portfolio
+docker compose --profile sim logs --no-log-prefix | grep muestra-42
+```
+
+Cada respuesta incluye `X-Request-Id` y `X-Trace-Id`. Para una orden V2, agregar la misma cabecera al POST con una clave de idempotencia nueva y seguir los eventos del [recorrido de una orden](docs/design.md#observabilidad). El colector OpenTelemetry es opcional.
+
+### Carga
 
 Para medir lecturas con k6 frente a la instancia local ejecutar `k6 run test/load.js`. En una corrida de 30 segundos y 20 usuarios virtuales sobre Docker con el fixture chico se registraron 6870 solicitudes, p95 de 10,85 ms y cero errores HTTP. Esa muestra no estima la capacidad de producción.
 

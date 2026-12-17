@@ -1,4 +1,4 @@
-# Cómo defender el diseño
+# Decisiones de diseño
 
 ## Dos recorridos
 
@@ -27,7 +27,7 @@ flowchart LR
   E -->|instantáneas| W
 ```
 
-`src/domain` valida los comandos. `src/application` define el puerto de consultas y las lecturas, y `src/adapters` conecta HTTP, autenticación, streaming, caché y SQS. Una decisión deliberada fue encapsular las transacciones financieras en funciones SQL. Así hay una única implementación de las reglas de reserva y liquidación tanto para el simulador como para la API. El costo es mayor dependencia de PostgreSQL y la necesidad de pruebas con el motor real.
+`src/domain` valida los comandos. `src/application` define los casos de uso de lectura y trading y sus puertos tipados, y `src/adapters` conecta HTTP, autenticación, streaming, caché y SQS. Una decisión deliberada fue encapsular las transacciones financieras en funciones SQL. Así hay una única implementación de las reglas de reserva y liquidación tanto para el simulador como para la API. El costo es mayor dependencia de PostgreSQL y la necesidad de pruebas con el motor real.
 
 ## ¿Qué pasa con dos compras que compiten por el mismo dinero?
 
@@ -55,7 +55,7 @@ Cada fila de `ledger` expresa una transferencia con su contrapartida generada de
 
 Las reservas pendientes reducen el disponible. El patrimonio suma todo el efectivo y el valor de mercado de las posiciones. Si falta una cotización necesaria el total queda en null. El rendimiento abierto compara cierre y costo promedio ponderado. Una venta parcial conserva el costo unitario. La variación diaria compara cierre y cierre anterior.
 
-El [SQL original](https://github.com/cocoscap/cocos-challenge/blob/main/database.sql) se conserva en `db/00.sql`. La cuenta 1 compró 20 BMA y vendió 30. Conservar el movimiento histórico da −10 BMA y una anomalía con rendimiento abierto nulo. Las ventas nuevas requieren tenencia suficiente.
+El [SQL original](https://github.com/cocos-capital/cocos-challenge/blob/main/database.sql) se conserva en `db/00.sql`. La cuenta 1 compró 20 BMA y vendió 30. Conservar el movimiento histórico da −10 BMA y una anomalía con rendimiento abierto nulo. Las ventas nuevas requieren tenencia suficiente.
 
 | Concepto                      | Valor inicial |
 | ----------------------------- | ------------: |
@@ -74,6 +74,24 @@ V1 ejecuta MARKET en la misma transacción. Una LIMIT permanece abierta hasta ca
 El consumidor aplica el reporte contra la reserva pendiente. Una cancelación concurrente conserva las ejecuciones que llegaron antes de la confirmación y libera únicamente el remanente. Después de 30 segundos en PENDING sin respuesta, la auditoría puede marcar IN_DOUBT. Se retienen los fondos hasta que exista evidencia. Un reporte tardío sigue siendo procesable. Si no llega, el caso requiere revisión de la fuente.
 
 En AWS la outbox alimenta SQS FIFO por usuario. El consumidor consulta los reportes persistidos. El barrido periódico también procesa reportes pendientes, por eso una caída de la cola no impide liquidar. La clave de ejecución y el bloqueo de reportes protegen contra reentregas. En local se usa el barrido sin AWS.
+
+## Observabilidad
+
+Una solicitud HTTP genera una línea JSON al finalizar con método, plantilla de ruta, versión, estado, duración, servicio, `requestId` y `traceId`. Se acepta un `traceparent` W3C válido. Para evitar exponer datos financieros se registra una lista limitada de campos. Se excluyen cuerpos, cabeceras completas, credenciales, importes y parámetros de consulta. Los identificadores de correlación no sirven para autorizar operaciones ni deduplicar órdenes.
+
+1. En trading, `order.receipt` vincula la operación con el ID de orden. PostgreSQL guarda el contexto por orden y lo incluye en el evento de outbox en la misma transacción del comando. Una cancelación nueva aporta sus propios IDs. Un reintento devuelve el comprobante original sin volver a emitir el evento.
+2. En V2, `order.simulate` informa el reporte de ejecución. El conciliador registra `order.reconcile` tras confirmar cada fill. El proceso de ejecución registra también `ledger.audit` y marca discrepancias como errores.
+3. Con SQS habilitado, `order.published` y `order.consumed` permiten identificar la entrega. Un trabajador toma una fila por 60 segundos con `SKIP LOCKED`. Otro trabajador puede avanzar con otra cuenta. La entrega es al menos una vez y los fills tienen ID único.
+
+Para rastrear una operación en CloudWatch Logs Insights, seleccionar el grupo del entorno y reemplazar el ID de ejemplo.
+
+```text
+fields @timestamp, service, event, requestId, traceId, orderId, status, durationMs
+| filter requestId = "muestra-42"
+| sort @timestamp asc
+```
+
+La correlación entre procesos viaja en los eventos de negocio. La instrumentación opcional exporta spans de HTTP y PostgreSQL por OTLP. El repositorio no administra un colector ni reconstruye un árbol de spans de SQS.
 
 ## ¿Dónde escalar primero?
 
