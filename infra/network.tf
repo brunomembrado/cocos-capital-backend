@@ -13,7 +13,20 @@ locals {
   prod    = var.environment == "prod"
   private = aws_subnet.private[*].id
 }
-data "aws_availability_zones" "available" { state = "available" }
+data "aws_availability_zones" "available" {
+  state = "available"
+  # VPC Link V2 supports these zone IDs in us-east-1. AZ names vary by account.
+  filter {
+    name   = "zone-id"
+    values = ["use1-az1", "use1-az2", "use1-az4", "use1-az5", "use1-az6"]
+  }
+  lifecycle {
+    postcondition {
+      condition     = length(self.names) >= 2
+      error_message = "Two available VPC Link V2 zones in us-east-1 are required."
+    }
+  }
+}
 resource "aws_vpc" "main" {
   cidr_block           = "10.82.0.0/16"
   enable_dns_hostnames = true

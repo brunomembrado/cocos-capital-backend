@@ -10,8 +10,10 @@ variable "simulate" {
   default = false
 }
 locals {
-  apis     = toset(["read", "trading"])
-  services = setunion(local.apis, toset(["execution"]), local.prod ? toset([]) : toset(["market"]), var.simulate ? toset(["simulator"]) : toset([]))
+  apis            = toset(["read", "trading"])
+  task_names      = setunion(local.services, toset(["migrate"]))
+  services        = setunion(local.apis, toset(["execution"]), local.prod ? toset([]) : toset(["market"]), var.simulate ? toset(["simulator"]) : toset([]))
+  active_services = var.start_services ? local.services : toset([])
 }
 resource "aws_lb" "internal" {
   name            = local.name
@@ -50,8 +52,18 @@ resource "aws_lb_listener_rule" "route" {
   listener_arn = aws_lb_listener.http.arn
   priority     = each.key == "read" ? 20 : 10
   action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.api["${each.key}-blue"].arn
+    type = "forward"
+    # Both groups must be bound before ECS can switch their weights.
+    forward {
+      target_group {
+        arn    = aws_lb_target_group.api["${each.key}-blue"].arn
+        weight = 100
+      }
+      target_group {
+        arn    = aws_lb_target_group.api["${each.key}-green"].arn
+        weight = 0
+      }
+    }
   }
   condition {
     path_pattern { values = each.key == "read" ? ["/api/*"] : ["/api/*/orders", "/api/*/orders/*/cancel"] }
@@ -72,50 +84,75 @@ resource "aws_ecs_cluster" "app" {
   }
 }
 resource "aws_iam_role" "roles" {
-  for_each           = toset(["elb", "pull", "app", "jobs", "socket"])
+  for_each           = toset(["elb", "app", "jobs", "socket"])
   name               = "${local.name}-${each.key}"
   assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = each.key == "elb" ? "ecs.amazonaws.com" : each.key == "socket" ? "lambda.amazonaws.com" : "ecs-tasks.amazonaws.com" } }] })
 }
 resource "aws_iam_role_policy_attachment" "managed" {
-  for_each   = { elb = "AmazonECSInfrastructureRolePolicyForLoadBalancers", pull = "service-role/AmazonECSTaskExecutionRolePolicy", socket = "service-role/AWSLambdaVPCAccessExecutionRole" }
+  for_each   = { elb = "AmazonECSInfrastructureRolePolicyForLoadBalancers", socket = "service-role/AWSLambdaVPCAccessExecutionRole" }
   role       = aws_iam_role.roles[each.key].name
   policy_arn = "arn:aws:iam::aws:policy/${each.value}"
 }
-resource "aws_iam_role_policy" "credentials" {
-  for_each = toset(["socket", "pull"])
-  role     = aws_iam_role.roles[each.key].id
-  policy   = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = each.key == "pull" ? [aws_rds_cluster.db.master_user_secret[0].secret_arn, aws_secretsmanager_secret.runtime.arn] : [aws_secretsmanager_secret.runtime.arn] }] })
-}
 resource "aws_secretsmanager_secret" "runtime" {
-  name = "${local.name}/runtime"
+  for_each = setunion(local.services, toset(["socket"]))
+  name     = "${local.name}/db/${each.key}"
+}
+resource "aws_iam_role" "pull" {
+  for_each           = local.task_names
+  name               = "${local.name}-pull-${each.key}"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "ecs-tasks.amazonaws.com" } }] })
+}
+resource "aws_iam_role_policy_attachment" "pull" {
+  for_each   = aws_iam_role.pull
+  role       = each.value.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+resource "aws_iam_role_policy" "credentials" {
+  for_each = setunion(local.task_names, toset(["socket"]))
+  role     = each.key == "socket" ? aws_iam_role.roles["socket"].id : aws_iam_role.pull[each.key].id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{
+    Effect = "Allow", Action = "secretsmanager:GetSecretValue",
+    Resource = each.key == "migrate" ? concat(
+      [aws_rds_cluster.db.master_user_secret[0].secret_arn],
+      [for secret in aws_secretsmanager_secret.runtime : secret.arn]
+    ) : [aws_secretsmanager_secret.runtime[each.key].arn]
+  }] })
 }
 resource "aws_iam_role_policy" "jobs" {
   role   = aws_iam_role.roles["jobs"].id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage"], Resource = aws_sqs_queue.events.arn }, { Effect = "Allow", Action = "execute-api:ManageConnections", Resource = "${aws_apigatewayv2_api.ws.execution_arn}/*/POST/@connections/*" }] })
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage"], Resource = aws_sqs_queue.events.arn }, { Effect = "Allow", Action = "execute-api:ManageConnections", Resource = "${aws_apigatewayv2_api.ws.execution_arn}/${var.environment}/POST/@connections/*" }] })
 }
 resource "aws_ecs_task_definition" "task" {
-  for_each                 = setunion(local.services, toset(["migrate"]))
+  for_each                 = local.task_names
   family                   = "${local.name}-${each.key}"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
   cpu                      = 256
   memory                   = 512
-  execution_role_arn       = aws_iam_role.roles["pull"].arn
-  task_role_arn            = aws_iam_role.roles[contains(["market", "execution"], each.key) ? "jobs" : "app"].arn
+  execution_role_arn       = aws_iam_role.pull[each.key].arn
+  task_role_arn            = aws_iam_role.roles[each.key == "execution" ? "jobs" : "app"].arn
   container_definitions = jsonencode([{
     name         = "backend", image = "${aws_ecr_repository.app.repository_url}@${var.image_digest}", essential = true, readonlyRootFilesystem = true,
     command      = each.key == "migrate" ? ["node", "db/migrate.cjs"] : ["node", "dist/main.js"],
     portMappings = contains(local.apis, each.key) ? [{ containerPort = 3000, protocol = "tcp" }] : [],
     environment = [for k, v in {
-      NODE_OPTIONS      = var.otel_endpoint == "" ? "" : "--require=/app/dist/telemetry.js",
+      NODE_OPTIONS      = each.key == "migrate" || var.otel_endpoint == "" ? "" : "--require=/app/dist/telemetry.js",
       OTEL_SERVICE_NAME = each.key, OTEL_EXPORTER_OTLP_ENDPOINT = var.otel_endpoint, OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf",
-      ROLE              = each.key, NODE_ENV = "production", PGHOST = aws_rds_cluster.db.endpoint, PGDATABASE = "cocos", PGUSER = each.key == "migrate" ? "migrator" : "runtime",
+      ROLE              = each.key, NODE_ENV = "production", PGHOST = aws_rds_cluster.db.endpoint, PGDATABASE = "cocos", PGUSER = each.key == "migrate" ? "migrator" : "cocos_${each.key}",
       PGSSLMODE         = "verify-full", NODE_EXTRA_CA_CERTS = "/app/rds.pem",
       READER_HOST       = aws_rds_cluster.db.reader_endpoint, CACHE_HOST = aws_elasticache_serverless_cache.cache.endpoint[0].address, CACHE_TLS = "true",
-      ISSUER            = "https://${aws_cognito_user_pool.pool.endpoint}", CLIENT_ID = aws_cognito_user_pool_client.client.id, QUEUE = aws_sqs_queue.events.url,
-      WS_ENDPOINT       = "https://${aws_apigatewayv2_api.ws.id}.execute-api.us-east-1.amazonaws.com/${var.environment}"
+      ISSUER            = "https://${aws_cognito_user_pool.pool.endpoint}", CLIENT_ID = aws_cognito_user_pool_client.client.id, QUEUE = each.key == "execution" ? aws_sqs_queue.events.url : "",
+      WS_ENDPOINT       = each.key == "execution" ? "https://${aws_apigatewayv2_api.ws.id}.execute-api.us-east-1.amazonaws.com/${var.environment}" : ""
     } : { name = k, value = v }],
-    secrets          = concat([{ name = "PGPASSWORD", valueFrom = each.key == "migrate" ? "${aws_rds_cluster.db.master_user_secret[0].secret_arn}:password::" : "${aws_secretsmanager_secret.runtime.arn}:password::" }], each.key == "migrate" ? [{ name = "APP_PASSWORD", valueFrom = "${aws_secretsmanager_secret.runtime.arn}:password::" }] : []),
+    secrets = concat(
+      [{
+        name      = "PGPASSWORD"
+        valueFrom = each.key == "migrate" ? "${aws_rds_cluster.db.master_user_secret[0].secret_arn}:password::" : "${aws_secretsmanager_secret.runtime[each.key].arn}:password::"
+      }],
+      [for service, secret in aws_secretsmanager_secret.runtime : {
+        name = "APP_${upper(service)}_PASSWORD", valueFrom = "${secret.arn}:password::"
+      } if each.key == "migrate"]
+    ),
     logConfiguration = { logDriver = "awslogs", options = { "awslogs-region" = "us-east-1", "awslogs-group" = aws_cloudwatch_log_group.logs.name, "awslogs-stream-prefix" = each.key } }
   }])
 }
@@ -132,7 +169,7 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
   treat_missing_data  = "notBreaching"
 }
 resource "aws_ecs_service" "service" {
-  for_each        = local.services
+  for_each        = local.active_services
   name            = each.key
   cluster         = aws_ecs_cluster.app.id
   task_definition = aws_ecs_task_definition.task[each.key].arn
@@ -169,10 +206,10 @@ resource "aws_ecs_service" "service" {
     }
   }
   lifecycle { ignore_changes = [desired_count, task_definition, load_balancer] }
-  depends_on = [aws_iam_role_policy_attachment.managed, aws_iam_role_policy.credentials, aws_rds_cluster_instance.node]
+  depends_on = [aws_iam_role_policy_attachment.managed, aws_iam_role_policy_attachment.pull, aws_iam_role_policy.credentials, aws_iam_role_policy.jobs, aws_rds_cluster_instance.node]
 }
 resource "aws_appautoscaling_target" "scale" {
-  for_each           = setsubtract(local.services, toset(["market", "simulator"]))
+  for_each           = setsubtract(local.active_services, toset(["market", "simulator"]))
   resource_id        = "service/${local.name}/${aws_ecs_service.service[each.key].name}"
   min_capacity       = local.prod && contains(local.apis, each.key) ? 2 : 1
   max_capacity       = local.prod ? 10 : 3
@@ -195,4 +232,20 @@ variable "otel_endpoint" {
   type        = string
   default     = ""
   description = "Private OTLP/HTTP collector endpoint. Empty disables export."
+}
+
+output "migration_task" {
+  description = "Input for aws ecs run-task during initial database bootstrap."
+  value = {
+    cluster        = aws_ecs_cluster.app.arn
+    taskDefinition = aws_ecs_task_definition.task["migrate"].arn
+    launchType     = "FARGATE"
+    networkConfiguration = {
+      awsvpcConfiguration = {
+        subnets        = local.private
+        securityGroups = [aws_security_group.sg["ecs"].id]
+        assignPublicIp = "DISABLED"
+      }
+    }
+  }
 }

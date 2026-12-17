@@ -15,14 +15,16 @@ environment              = "dev"
 server_certificate_arn   = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE"
 client_ca_arn            = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE"
 github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+github_repository_id     = "123456789" # Sustituir por el ID del repositorio del resumen de Actions
 google_client_id         = "REPLACE.apps.googleusercontent.com"
 google_secret_name       = "cocos-dev/google"
 callback_url             = "https://example.org/oauth/callback"
 simulate                 = true
+start_services           = true
 image_digest             = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 ```
 
-El digest provisional solo sirve para crear el registro y el contenedor de secretos. Para V2 se requiere el simulador en dev. Mantener deshabilitado el acceso de usuarios en ambientes sin precios ni venue. La configuración no conecta un bróker. Revisar las redes 10.82.0.0/16 y 10.83.0.0/22 antes de usar la VPN.
+El digest provisional solo sirve para crear el registro y el contenedor de secretos. Para V2 se requiere el simulador en dev. Mantener deshabilitado el acceso de usuarios en ambientes sin precios ni venue. La configuración no conecta un bróker. Revisar las redes 10.82.0.0/16 y 10.83.0.0/22 antes de usar la VPN. Terraform requiere dos zonas disponibles que admitan [VPC Link V2 en Virginia](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-vpc-links-v2.html). El filtro usa los identificadores de zona porque sus nombres dependen de la cuenta.
 
 ## Validación sin credenciales
 
@@ -39,6 +41,7 @@ terraform -chdir=infra validate
 Solo después de elegir la cuenta, confirmar el presupuesto y revisar el plan. Desde la raíz usar el perfil AWS correspondiente. El bootstrap dirigido evita depender de una imagen que todavía no existe.
 
 ```sh
+export AWS_REGION=us-east-1
 aws sts get-caller-identity
 terraform -chdir=infra init -reconfigure -backend-config="bucket=$BUCKET" -backend-config="key=cocos/dev.tfstate" -backend-config=region=us-east-1
 terraform -chdir=infra apply -var-file=dev.tfvars -target=aws_ecr_repository.app -target=aws_secretsmanager_secret.runtime
@@ -50,20 +53,41 @@ docker push "$repo:$tag"
 aws ecr describe-images --repository-name cocos-dev --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text
 ```
 
-Sustituir el digest en dev.tfvars. Generar una contraseña aleatoria robusta y guardar en el secreto `cocos-dev/runtime` como JSON con la clave `password`. El rol migrator usa una credencial administrada por Aurora. El API usa runtime. Para rotar el password de runtime actualizar también el rol de PostgreSQL y reemplazar las tareas. Mantener fuera de Git todos los secretos y archivos de estado.
+Sustituir el digest en `dev.tfvars`. En Secrets Manager guardar una contraseña aleatoria distinta por servicio en formato JSON con la clave `password`. En dev se usan `cocos-dev/db/read`, `cocos-dev/db/trading`, `cocos-dev/db/execution`, `cocos-dev/db/socket` y `cocos-dev/db/market`. Agregar `cocos-dev/db/simulator` solo si `simulate = true`. En prod usar el prefijo `cocos-prod/db/` y omitir `market`. Aurora administra la credencial de `migrator`. Consultar [permisos por rol](roles.md) y mantener fuera de Git los secretos y archivos de estado.
 
-```sh
+### Crear el entorno y migrar antes de arrancar ECS
+
+Dejar `start_services = true` en el archivo de variables de cada entorno. Solo en el primer plan sobre un entorno nuevo, sobrescribirlo con `false` para crear el clúster, Aurora y la tarea de migración sin lanzar las APIs, los workers ni el autoescalado. **Usar `false` en un entorno ya activo planificaría eliminar sus servicios ECS.**
+
+```bash
+set -euo pipefail
+terraform -chdir=infra plan -var-file=dev.tfvars -var='start_services=false' -out=bootstrap.tfplan
+terraform -chdir=infra apply bootstrap.tfplan
+
+request=$(terraform -chdir=infra output -json migration_task)
+cluster=$(jq -er '.cluster' <<<"$request")
+task=$(aws ecs run-task --cli-input-json "$request" --output json |
+  jq -er 'if (.failures | length) == 0 and (.tasks | length) == 1
+          then .tasks[0].taskArn else error("No se pudo iniciar la migración") end')
+aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task"
+aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output json |
+  jq -e '(.failures | length) == 0 and (.tasks | length) == 1 and
+         (.tasks[0].containers | length) == 1 and .tasks[0].containers[0].exitCode == 0'
+
 terraform -chdir=infra plan -var-file=dev.tfvars -out=dev.tfplan
 terraform -chdir=infra apply dev.tfplan
 ```
 
-Antes de habilitar usuarios, ejecutar la tarea Fargate `cocos-dev-migrate` en el clúster `cocos-dev` con la misma red de `read`. Comprobar que el código de salida sea cero. Reemplazar las tareas si arrancaron antes de la migración. La migración cloud importa solamente el esquema y los instrumentos. Para cada cuenta de prueba autorizada, provisionar el usuario con un operador de base de datos y asociarlo en `identities` al `sub` emitido por el pool de Cognito. No vincular cuentas por correo. Cargar fondos de prueba mediante una orden CASH_IN y su fill en la misma transacción, nunca editando balances.
+El segundo plan usa el valor persistido en `dev.tfvars` y arranca los servicios solo después de que la migración termine con código cero. Ante un error, revisar la tarea en ECS y el grupo `/cocos/dev` en CloudWatch. Corregir la causa y repetir desde `request=...` si la infraestructura ya está lista. Para cambios posteriores conservar `start_services = true` y omitir el plan inicial.
+
+La migración en AWS importa solamente el esquema y los instrumentos. Para cada cuenta de prueba autorizada, provisionar el usuario con un operador de base de datos y asociarlo en `identities` al `sub` emitido por el pool de Cognito. No vincular cuentas por correo. Cargar fondos de prueba mediante una orden CASH_IN y su fill en la misma transacción, nunca editando balances.
 
 ## Activación de CI/CD
 
 - Guardar la salida `github_role` en GitHub Actions Variables como `DEV_ROLE_ARN` o `PROD_ROLE_ARN` para el ambiente ya creado. Las ramas aceptadas se fijan en la política de confianza. Sin la variable, la publicación de imágenes y el despliegue quedan omitidos.
-- Cada push pasa por compilación, formato, cobertura, regresión en contenedores, auditoría y validación de Terraform. El pipeline usa el SHA como tag inmutable, ejecuta la migración una vez, actualiza la Lambda y registra revisiones por digest en ECS. No aplica Terraform automáticamente. Para cambios de infraestructura revisar plan y aplicar por separado.
-- Las APIs tienen dos target groups por servicio. ECS comprueba el estado de los destinos y conmuta el tráfico por servicio. La ventana de observación es de 10 minutos. El circuit breaker y la alarma de 5xx permiten revertir. Los workers cambian por tandas. Un fallo de un servicio no deshace automáticamente la migración ni todas las demás revisiones.
+- El resumen del job `infrastructure` indica los IDs del repositorio y del propietario. Verificar el [formato del sujeto de OIDC](https://docs.github.com/en/actions/reference/security/oidc) antes de habilitarlo. Usar `github_legacy_subject = true` solo para un sujeto anterior basado en nombres.
+- Cada push a `dev` o `main` y cada PR pasa por compilación, formato, cobertura, contratos, regresión, permisos de PostgreSQL, simulación de deploy, auditoría y Terraform. Solo los pushes con rol configurado despliegan. Se verifican los hashes de la imagen que pasó E2E y el paquete Lambda. Se rechazan un SHA superado, otra cuenta AWS y una imagen ECR que difiera de la probada. El pipeline usa el SHA como tag inmutable, corre la migración, registra revisiones por digest y verifica el ARN y estado de cada despliegue. Lambda se actualiza al final con control de revisión. Para cambios de infraestructura revisar plan y aplicar por separado.
+- Las APIs tienen dos grupos de destino por servicio [asociados a la misma regla del ALB](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/troubleshooting-blue-green.html), con pesos iniciales de 100 para azul y 0 para verde. ECS comprueba el estado de los destinos y conmuta el tráfico por servicio. Terraform conserva los pesos elegidos por ECS en cada despliegue. La ventana de observación es de 10 minutos. El circuit breaker y la alarma de 5xx permiten revertir. Los workers cambian por tandas. Ante un fallo del lote, el script solicita la reversión de los despliegues en curso y restaura las revisiones anteriores de los servicios ya actualizados si siguen bajo su control. El operador debe confirmar que la reversión finalizó. Los cambios de esquema quedan aplicados.
 - Separar ampliación del esquema, migración de datos y retiro de columnas en releases compatibles. Para una reversión coordinada restaurar revisiones anteriores por servicio y el artefacto Lambda anterior. Verificar estabilidad y reconciliación. No revertir movimientos financieros mediante DELETE.
 - Antes de admitir tráfico, comprobar OAuth real, aislamiento de cuentas, WSS, conectividad VPN, recuperación de una copia, cambios de tráfico y rollback con una revisión de prueba en dev. Revisar alertas, asociar canales de aviso y confirmar los límites de conexiones de Aurora. El parámetro opcional `otel_endpoint` activa instrumentación HTTP y PostgreSQL hacia un colector OTLP privado provisto por el operador.
 - Consultar en CloudWatch los grupos `/cocos/dev` y `/cocos/prod`. Investigar cualquier `audit` distinto de cero, DLQ no vacía, orden IN_DOUBT, aumento de 5xx o atraso de cola. Verificar duplicados antes de redrive. Programar pruebas periódicas de restauración. Revisar el presupuesto en AWS Budgets.

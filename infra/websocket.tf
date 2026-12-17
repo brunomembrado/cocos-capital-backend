@@ -12,13 +12,13 @@ resource "aws_lambda_function" "socket" {
   handler          = "socket.handler"
   timeout          = 15
   environment {
-    variables = { PGHOST = aws_rds_cluster.db.endpoint, PGUSER = "runtime", PGDATABASE = "cocos", PGSSLMODE = "verify-full", NODE_EXTRA_CA_CERTS = "/var/task/rds.pem", SECRET = aws_secretsmanager_secret.runtime.arn }
+    variables = { PGHOST = aws_rds_cluster.db.endpoint, PGUSER = "cocos_socket", PGDATABASE = "cocos", PGSSLMODE = "verify-full", NODE_EXTRA_CA_CERTS = "/var/task/rds.pem", SECRET = aws_secretsmanager_secret.runtime["socket"].arn }
   }
   vpc_config {
     subnet_ids         = local.private
     security_group_ids = [aws_security_group.sg["ecs"].id]
   }
-  depends_on = [aws_iam_role_policy_attachment.managed]
+  depends_on = [aws_iam_role_policy_attachment.managed, aws_iam_role_policy.credentials]
 }
 resource "aws_lambda_permission" "socket" {
   action        = "lambda:InvokeFunction"
