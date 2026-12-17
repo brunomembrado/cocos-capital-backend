@@ -49,6 +49,7 @@ resource "aws_sqs_queue" "events" {
   redrive_policy          = jsonencode({ deadLetterTargetArn = aws_sqs_queue.dlq.arn, maxReceiveCount = 5 })
 }
 resource "aws_cloudwatch_metric_alarm" "queue" {
+  alarm_actions       = local.alarm_targets
   alarm_name          = "${local.name}-backlog"
   namespace           = "AWS/SQS"
   metric_name         = "ApproximateAgeOfOldestMessage"

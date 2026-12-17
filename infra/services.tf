@@ -157,6 +157,7 @@ resource "aws_ecs_task_definition" "task" {
   }])
 }
 resource "aws_cloudwatch_metric_alarm" "errors" {
+  alarm_actions       = local.alarm_targets
   alarm_name          = "${local.name}-5xx"
   namespace           = "AWS/ApplicationELB"
   metric_name         = "HTTPCode_Target_5XX_Count"

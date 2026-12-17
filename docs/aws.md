@@ -15,25 +15,33 @@ environment              = "dev"
 server_certificate_arn   = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE"
 client_ca_arn            = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE"
 github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
-github_repository_id     = "123456789" # Sustituir por el ID del repositorio del resumen de Actions
+github_repository_id     = "1498198105" # brunomembrado/cocos-capital-backend
 google_client_id         = "REPLACE.apps.googleusercontent.com"
 google_secret_name       = "cocos-dev/google"
 callback_url             = "https://example.org/oauth/callback"
 simulate                 = true
 start_services           = true
+gateway_access_logs      = true
 image_digest             = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 ```
 
 El digest provisional solo sirve para crear el registro y el contenedor de secretos. Para V2 se requiere el simulador en dev. Mantener deshabilitado el acceso de usuarios en ambientes sin precios ni venue. La configuración no conecta un bróker. Revisar las redes 10.82.0.0/16 y 10.83.0.0/22 antes de usar la VPN. Terraform requiere dos zonas disponibles que admitan [VPC Link V2 en Virginia](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-vpc-links-v2.html). El filtro usa los identificadores de zona porque sus nombres dependen de la cuenta.
+
+## Observabilidad
+
+Para el ejemplo, configurar primero el [rol regional de CloudWatch de API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-logging.html) en la cuenta de destino. Ese ajuste se comparte entre APIs y Terraform lo deja bajo control del administrador. Con `gateway_access_logs = true` también quedan registradas las solicitudes rechazadas en el gateway. La integración pasa `context.requestId` como `X-Request-Id` a NestJS. Usar `gatewayId` para distinguir solicitudes que comparten un ID de cliente. Los logs de aplicación y la auditoría funcionan de forma independiente.
+
+Configurar `alarm_topic_arn` con un tema SNS autorizado y verificar sus suscripciones. Sin él las alarmas cambian de estado en CloudWatch sin enviar avisos. Los umbrales iniciales son p95 superior a 500 ms por API durante tres minutos, uso medio de capacidad de Aurora de al menos 90 % durante cinco minutos, cualquier mensaje visible en DLQ, discrepancias contables o tres minutos sin auditoría. Revisar con tráfico representativo. Los identificadores de solicitudes se mantienen en logs para evitar dimensiones de alta cardinalidad. Los logs, alarmas y métricas personalizadas generan cargos.
 
 ## Validación sin credenciales
 
 ```sh
 pnpm install --frozen-lockfile
 bash infra/bundle.sh
-terraform -chdir=infra fmt -check
+terraform -chdir=infra fmt -recursive -check
 terraform -chdir=infra init -backend=false
 terraform -chdir=infra validate
+terraform -chdir=infra test
 ```
 
 ## Primer despliegue con costos

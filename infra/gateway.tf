@@ -67,7 +67,10 @@ locals {
             type              = "http_proxy", httpMethod = upper(method), connectionType = "VPC_LINK", connectionId = aws_apigatewayv2_vpc_link.link.id,
             integrationTarget = aws_lb.internal.arn,
             uri               = "http://${aws_lb.internal.dns_name}/api/${version}/${path}"
-            requestParameters = { for param in flatten(regexall("[{](\\w+)[}]", path)) : "integration.request.path.${param}" => "method.request.path.${param}" }
+            requestParameters = merge(
+              { for param in flatten(regexall("[{](\\w+)[}]", path)) : "integration.request.path.${param}" => "method.request.path.${param}" },
+              { "integration.request.header.X-Request-Id" = "context.requestId" }
+            )
           }
         }
       } if version == "v2" || !endswith(path, "fills")
@@ -89,6 +92,17 @@ resource "aws_api_gateway_stage" "stage" {
   deployment_id        = aws_api_gateway_deployment.release.id
   stage_name           = var.environment
   xray_tracing_enabled = true
+  dynamic "access_log_settings" {
+    for_each = var.gateway_access_logs ? [1] : []
+    content {
+      destination_arn = aws_cloudwatch_log_group.logs.arn
+      format = jsonencode({
+        event     = "gateway.request", service = "gateway", requestId = "$context.requestId",
+        gatewayId = "$context.extendedRequestId", status = "$context.status",
+        route     = "$context.resourcePath", method = "$context.httpMethod", durationMs = "$context.responseLatency"
+      })
+    }
+  }
 }
 resource "aws_wafv2_web_acl" "api" {
   name  = local.name
