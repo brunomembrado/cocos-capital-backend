@@ -25,6 +25,7 @@ import { Trading } from "./application/trading";
 import { logEvent } from "./application/request-context";
 import { localStream } from "./adapters/stream";
 import { interval, relay, runStep } from "./adapters/worker";
+import { httpVenue, venueServer } from "./adapters/venue";
 function cacheConnection(env: NodeJS.ProcessEnv) {
   const host = env.CACHE_HOST!;
   return env.CACHE_TLS
@@ -35,6 +36,11 @@ function cacheConnection(env: NodeJS.ProcessEnv) {
     : new Redis({ host, maxRetriesPerRequest: 1 });
 }
 export async function main(env: NodeJS.ProcessEnv) {
+  const role = env.ROLE;
+  if (role === "venue") {
+    venueServer().listen(3100, env.VENUE_BIND ?? "0.0.0.0");
+    return;
+  }
   const db = drizzle(
     new Pool({
       max: 10,
@@ -42,9 +48,9 @@ export async function main(env: NodeJS.ProcessEnv) {
       statement_timeout: 5000,
     }),
   );
-  const role = env.ROLE;
   if (role === "simulator") {
-    interval(() => runStep(db, "simulate"), 250);
+    const venue = httpVenue(env.VENUE_URL ?? "http://127.0.0.1:3100/execute");
+    interval(() => runStep(db, "simulate", null, venue), 250);
     return;
   }
   if (role === "execution") {

@@ -17,7 +17,8 @@ flowchart LR
   F[Data912 opcional] --> M[Market worker]
   M --> V
   M --> P
-  S[Simulador] -->|reportes| P
+  S[Worker de ejecución V2] -->|comandos y reportes| P
+  S -->|HTTP| X[Mercado simulado]
   E[Execution worker] -->|outbox| Q[SQS FIFO]
   Q --> E
   E -->|reconciliar| P
@@ -78,7 +79,27 @@ El [SQL original](https://github.com/cocos-capital/cocos-challenge/blob/main/dat
 
 ## ¿Cómo se recupera una respuesta perdida?
 
-V1 ejecuta MARKET en la misma transacción. Una LIMIT permanece abierta hasta cancelarla. V2 utiliza saldos aislados y un simulador opcional que deja reportes durables en una transacción separada. Una orden elegible se ejecuta en dos partes salvo que sea de una sola unidad. El simulador limita el precio de compra al reservado. Si la cotización sube por encima, espera. V2 no replica un libro de ofertas ni condiciones reales de liquidez.
+V1 ejecuta MARKET en la misma transacción. Una LIMIT permanece abierta hasta cancelarla. V2 utiliza saldos aislados y una saga con un mercado simulado que corre en otro proceso. Una orden elegible se ejecuta en dos partes salvo que sea de una sola unidad. El simulador limita el precio de compra al reservado. Si la cotización sube por encima, espera. V2 no replica un libro de ofertas ni condiciones reales de liquidez.
+
+### Saga de ejecución V2
+
+```mermaid
+sequenceDiagram
+  participant T as Trading API
+  participant P as PostgreSQL
+  participant W as Worker V2
+  participant V as Mercado simulado HTTP
+  T->>P: Guardar orden, reserva, recibo y outbox
+  W->>P: Persistir comando y clave de idempotencia
+  W->>V: Solicitar ejecución con la clave
+  V-->>W: Devuelve un fill parcial, cancelación o sin ejecución
+  W->>P: Registrar reporte y retirar comando en una transacción
+  W->>P: Conciliar reporte, saldos, ledger y outbox
+```
+
+La llamada HTTP se hace después del commit del comando. PostgreSQL conserva la clave, la orden y la cotización enviada para que un timeout o reinicio permita repetir la misma solicitud. El worker mantiene como máximo un comando en vuelo por orden. El mercado simulado devuelve el mismo resultado para ese comando aunque el proceso se reinicie. Una integración con un mercado real tendría que respetar ese contrato de idempotencia y resolver resultados inciertos antes de liberar fondos.
+
+Si se pide cancelar durante una llamada, se registra `CANCEL_PENDING`. El worker concilia cualquier ejecución en vuelo antes de solicitar la cancelación del remanente. Solo la confirmación externa libera lo pendiente. Si el servicio queda inaccesible, la reserva sigue viva y el worker reintenta. El operador puede inspeccionar las órdenes pendientes en `venue_commands`.
 
 El consumidor aplica el reporte contra la reserva pendiente. Una cancelación concurrente conserva las ejecuciones que llegaron antes de la confirmación y libera únicamente el remanente. Después de 30 segundos en PENDING sin respuesta, la auditoría puede marcar IN_DOUBT. Se retienen los fondos hasta que exista evidencia. Un reporte tardío sigue siendo procesable. Si no llega, el caso requiere revisión de la fuente.
 

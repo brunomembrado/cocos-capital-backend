@@ -28,7 +28,7 @@ cd cocos-capital-backend
 docker compose --profile sim up --build -d
 ```
 
-Esperar a que respondan ambos `/health`. Las migraciones se ejecutan una vez por volumen. El perfil `sim` activa el simulador de V2. Se puede omitir para evaluar V1. Sin actividad del simulador o del conciliador durante 30 segundos, las altas nuevas en V2 responden 503 sin reservar fondos. Los puertos se publican en loopback. En local, `X-Demo-User` permite elegir un usuario del fixture y vale 1 por defecto.
+Esperar a que respondan ambos `/health`. Las migraciones se ejecutan una vez por volumen. El perfil `sim` activa la saga de ejecución V2 y levanta un mercado simulado como servicio HTTP interno. Se puede omitir para evaluar V1. Sin actividad del simulador o del conciliador durante 30 segundos, las altas nuevas en V2 responden 503 sin reservar fondos. Los puertos se publican en loopback. En local, `X-Demo-User` permite elegir un usuario del fixture y vale 1 por defecto.
 
 ```sh
 curl -s http://127.0.0.1:3301/api/v1/portfolio

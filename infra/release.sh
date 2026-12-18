@@ -38,7 +38,7 @@ register_revision() {
     jq -e --arg image "$image" '
       select([.containerDefinitions[] | select(.name == "backend")] | length == 1)
       | del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy,.deregisteredAt)
-      | (.containerDefinitions[] | select(.name == "backend").image) = $image' > "$work/$1.json"
+      | (.containerDefinitions[] | select(.name == "backend" or .name == "venue").image) = $image' > "$work/$1.json"
   aws ecs register-task-definition --cli-input-json "file://$work/$1.json" --query taskDefinition.taskDefinitionArn --output text
 }
 

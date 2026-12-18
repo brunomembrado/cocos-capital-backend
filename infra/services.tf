@@ -131,7 +131,7 @@ resource "aws_ecs_task_definition" "task" {
   memory                   = 512
   execution_role_arn       = aws_iam_role.pull[each.key].arn
   task_role_arn            = aws_iam_role.roles[each.key == "execution" ? "jobs" : "app"].arn
-  container_definitions = jsonencode([{
+  container_definitions = jsonencode(concat([{
     name         = "backend", image = "${aws_ecr_repository.app.repository_url}@${var.image_digest}", essential = true, readonlyRootFilesystem = true,
     command      = each.key == "migrate" ? ["node", "db/migrate.cjs"] : ["node", "dist/main.js"],
     portMappings = contains(local.apis, each.key) ? [{ containerPort = 3000, protocol = "tcp" }] : [],
@@ -154,7 +154,16 @@ resource "aws_ecs_task_definition" "task" {
       } if each.key == "migrate"]
     ),
     logConfiguration = { logDriver = "awslogs", options = { "awslogs-region" = "us-east-1", "awslogs-group" = aws_cloudwatch_log_group.logs.name, "awslogs-stream-prefix" = each.key } }
-  }])
+    }], each.key == "simulator" ? [{
+    name      = "venue", image = "${aws_ecr_repository.app.repository_url}@${var.image_digest}",
+    essential = true, readonlyRootFilesystem = true,
+    command   = ["node", "dist/main.js"],
+    environment = [
+      { name = "ROLE", value = "venue" },
+      { name = "VENUE_BIND", value = "127.0.0.1" }
+    ],
+    logConfiguration = { logDriver = "awslogs", options = { "awslogs-region" = "us-east-1", "awslogs-group" = aws_cloudwatch_log_group.logs.name, "awslogs-stream-prefix" = "venue" } }
+  }] : []))
 }
 resource "aws_cloudwatch_metric_alarm" "errors" {
   alarm_actions       = local.alarm_targets

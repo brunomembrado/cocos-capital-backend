@@ -26,6 +26,7 @@ export function database(name: string) {
       "schema/accounting",
       "schema/subscriptions",
       "schema/integrity",
+      "schema/venue",
     ]) {
       await pool.query(readFileSync("db/" + file + ".sql", "utf8"));
     }

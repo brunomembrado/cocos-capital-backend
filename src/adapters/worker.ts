@@ -10,14 +10,16 @@ import {
   ReceiveMessageCommand,
   DeleteMessageCommand,
 } from "@aws-sdk/client-sqs";
+import type { Venue } from "../application/venue";
 import { z } from "zod";
 
 export async function runStep(
   db: Database,
   job: "simulate" | "reconcile",
   target: number | null = null,
+  venue?: Venue,
 ) {
-  const event = await executionStep(db, job, target);
+  const event = await executionStep(db, job, target, venue);
   if (event) logEvent("order." + job, event);
 }
 

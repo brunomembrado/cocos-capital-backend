@@ -27,7 +27,7 @@ const permissions = {
   execution:
     writer("cocos_execution") +
     `
- GRANT SELECT ON discrepancies TO cocos_execution;
+ GRANT SELECT ON discrepancies,venue_commands TO cocos_execution;
  GRANT SELECT,UPDATE(applied) ON reports TO cocos_execution;
  GRANT SELECT,INSERT,UPDATE(seen_at) ON worker_health TO cocos_execution;
  GRANT SELECT,UPDATE(sent,lease_until,attempts) ON outbox TO cocos_execution;
@@ -37,6 +37,7 @@ const permissions = {
  GRANT SELECT ON quotes,orders,order_context TO cocos_simulator;
  GRANT UPDATE(status,updated) ON orders TO cocos_simulator;
  GRANT INSERT,SELECT ON reports TO cocos_simulator;
+ GRANT SELECT,INSERT,DELETE,UPDATE(retry_at) ON venue_commands TO cocos_simulator;
  GRANT SELECT,INSERT,UPDATE(seen_at) ON worker_health TO cocos_simulator;`,
   market: `
  GRANT SELECT ON quotes TO cocos_market;

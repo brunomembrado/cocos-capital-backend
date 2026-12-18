@@ -88,6 +88,13 @@ export const fills = pgTable("fills", {
   ...execution(),
   price: numeric().notNull(),
 });
+export const venueCommands = pgTable("venue_commands", {
+  orderid: integer().primaryKey(),
+  request: jsonb()
+    .$type<import("../../application/venue").VenueRequest>()
+    .notNull(),
+  retryAt: timestamp("retry_at", { withTimezone: true }).defaultNow().notNull(),
+});
 export const reports = pgTable("reports", {
   ...execution(),
   price: numeric(),

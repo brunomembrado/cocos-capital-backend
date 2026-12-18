@@ -42,6 +42,10 @@ async function migrate() {
       await db.query(read("schema/integrity.sql"));
       await db.query("insert into migrations values('typescript-v1')");
     }
+    if (!applied.has("venue-v1")) {
+      await db.query(read("schema/venue.sql"));
+      await db.query("insert into migrations values('venue-v1')");
+    }
     await require("./roles.cjs")(db, process.env);
     await db.query("commit");
   } catch (error) {

@@ -39,6 +39,10 @@ jest.mock("jose", () => ({
   createRemoteJWKSet: jest.fn(),
   jwtVerify: jest.fn(async () => ({ payload: { sub: "ok" } })),
 }));
+jest.mock("node:http", () => ({
+  ...jest.requireActual("node:http"),
+  createServer: jest.fn(() => ({ listen: mockListen })),
+}));
 test("compose independent services", async () => {
   const { main } = require("../src/main");
   const { identity } = require("../src/adapters/auth");
@@ -58,13 +62,21 @@ test("compose independent services", async () => {
     { ROLE: "execution", WS_ENDPOINT: "https://example.com", QUEUE: "fifo" },
     { ROLE: "execution" },
     { ROLE: "simulator" },
+    { ROLE: "simulator", VENUE_URL: "http://venue/execute" },
+    { ROLE: "venue" },
+    { ROLE: "venue", VENUE_BIND: "127.0.0.1" },
     { ROLE: "market" },
   ])
     await main(env);
   const logs = jest.spyOn(console, "log").mockImplementation(() => {});
   mockQuery.mockResolvedValueOnce({ rows: [{ audit: "3" }] });
   for (const [run] of interval.mock.calls) await run();
-  expect(runStep).toHaveBeenCalledWith(expect.anything(), "simulate");
+  expect(runStep).toHaveBeenCalledWith(
+    expect.anything(),
+    "simulate",
+    null,
+    expect.anything(),
+  );
   expect(runStep).toHaveBeenCalledWith(expect.anything(), "reconcile");
   expect(logs.mock.calls.map(([entry]) => JSON.parse(entry))).toEqual([
     expect.objectContaining({

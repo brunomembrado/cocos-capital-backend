@@ -42,7 +42,17 @@ services:
     environment: {<<: *env, ROLE: execution}
   simulator:
     <<: *service
-    environment: {<<: *env, ROLE: simulator}
+    environment: {<<: *env, ROLE: simulator, VENUE_URL: "http://venue:3100/execute"}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      venue: {condition: service_started}
+    profiles: [sim]
+  venue:
+    image: cocos-backend:local
+    pull_policy: never
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment: {ROLE: venue}
     profiles: [sim]
   market:
     <<: *service

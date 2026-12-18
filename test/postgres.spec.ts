@@ -1,3 +1,7 @@
+import { executionStep } from "../src/adapters/postgres/jobs";
+import { simulate } from "../src/domain/execution";
+import { venueCommands, reports } from "../src/adapters/postgres/schema";
+import { eq } from "drizzle-orm";
 import { database } from "./database";
 import { PostgresReads, PostgresAccess, audit } from "../src/adapters/postgres";
 import { PostgresUnitOfWork } from "../src/adapters/postgres/unit-of-work";
@@ -97,5 +101,85 @@ test("limit order can rest then cancel, partial fills balance exactly", async ()
   expect((await reads.fills(1, market.id)).map((row) => row.qty)).toEqual([
     2, 2,
   ]);
+  expect(await audit(db)).toBe(0);
+});
+
+test("saga keeps the reservation after a lost venue response and cancels only the remainder", async () => {
+  await pool.query("update orders set updated=now() where version=2");
+  await pool.query("update worker_health set seen_at=now()");
+  const before = await reads.portfolio(1, 2);
+  const order = await trading.submit(1, 2, "saga-venue", buy);
+  await pool.query(
+    "update orders set updated=now()-interval '2 seconds' where id=$1",
+    [order.id],
+  );
+
+  const execute = jest
+    .fn(async (request: import("../src/application/venue").VenueRequest) => {
+      const result = simulate(request.order, request.close);
+      return result && { ...result, id: request.key };
+    })
+    .mockImplementationOnce(async () => {
+      throw Error("Response lost");
+    });
+  await expect(
+    executionStep(db, "simulate", null, { execute }),
+  ).rejects.toThrow("Response lost");
+  expect(
+    await db.select().from(reports).where(eq(reports.orderid, order.id)),
+  ).toHaveLength(0);
+  expect((await reads.portfolio(1, 2))!.available).not.toEqual(
+    before!.available,
+  );
+  await trading.submit(1, 2, "saga-cancel", undefined, order.id);
+  await db
+    .update(venueCommands)
+    .set({ retryAt: new Date(0) })
+    .where(eq(venueCommands.orderid, order.id));
+  let release!: () => void;
+  let dispatchStarted!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    dispatchStarted = resolve;
+  });
+  const delayed = executionStep(db, "simulate", null, {
+    async execute(request) {
+      const result = await execute(request);
+      dispatchStarted();
+      await paused;
+      return result;
+    },
+  });
+  await started;
+  await db
+    .update(venueCommands)
+    .set({ retryAt: new Date(0) })
+    .where(eq(venueCommands.orderid, order.id));
+  try {
+    await executionStep(db, "simulate", null, { execute });
+  } finally {
+    release();
+    await delayed;
+  }
+  expect(execute.mock.calls[2][0]).toEqual(execute.mock.calls[0][0]);
+  expect(execute.mock.calls[1][0]).toEqual(execute.mock.calls[0][0]);
+  await executionStep(db, "reconcile", order.id);
+  expect(await reads.order(1, 2, order.id)).toMatchObject({
+    status: "CANCEL_PENDING",
+    filled: 2,
+  });
+  await pool.query(
+    "update orders set updated=now()-interval '2 seconds' where id=$1",
+    [order.id],
+  );
+  await executionStep(db, "simulate", null, { execute });
+  await executionStep(db, "reconcile", order.id);
+  expect(await reads.order(1, 2, order.id)).toMatchObject({
+    status: "CANCELLED",
+    filled: 2,
+  });
+  expect((await reads.portfolio(1, 2))!.reserved).toEqual(before!.reserved);
   expect(await audit(db)).toBe(0);
 });
