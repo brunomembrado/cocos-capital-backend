@@ -2,7 +2,7 @@
 
 ## Dos recorridos
 
-La demanda de cotizaciones depende de los instrumentos populares y la cantidad de clientes conectados. El riesgo monetario se concentra en órdenes concurrentes de una misma cuenta. Por eso cada proceso de NestJS se inicia con un rol y se escala en forma independiente. Los adaptadores, contratos y validaciones se compilan juntos en una imagen. PostgreSQL conserva las invariantes financieras incluso cuando se ejecutan varias réplicas.
+La demanda de cotizaciones depende de los instrumentos populares y la cantidad de clientes conectados. El riesgo monetario se concentra en órdenes concurrentes de una misma cuenta. Por eso cada proceso de NestJS se inicia con un rol y se escala en forma independiente. Los adaptadores, contratos y validaciones se compilan juntos en una imagen. Las réplicas coordinan las escrituras mediante bloqueos de fila en PostgreSQL.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,14 @@ flowchart LR
   E -->|instantáneas| W
 ```
 
-`src/domain` valida los comandos. `src/application` define los casos de uso de lectura y trading y sus puertos tipados, y `src/adapters` conecta HTTP, autenticación, streaming, caché y SQS. Una decisión deliberada fue encapsular las transacciones financieras en funciones SQL. Así hay una única implementación de las reglas de reserva y liquidación tanto para el simulador como para la API. El costo es mayor dependencia de PostgreSQL y la necesidad de pruebas con el motor real.
+## Cómo seguir una compra en el código
+
+1. [PlaceOrder](../src/application/place-order.ts) abre una unidad de trabajo, comprueba la clave de idempotencia y consulta el disponible. El caso de uso depende de interfaces TypeScript.
+2. [execution.ts](../src/domain/execution.ts) decide si aceptar la orden, a qué precio y en qué estado. [reservations.ts](../src/domain/reservations.ts) calcula cuánto queda comprometido por las órdenes abiertas.
+3. Para cada ejecución, [ledger.ts](../src/domain/ledger.ts) calcula las transferencias y el costo promedio con aritmética decimal. [settlement.ts](../src/adapters/postgres/settlement.ts) persiste el resultado tanto para MARKET V1 como para reportes V2.
+4. El repositorio registra el evento y el recibo antes del commit. [portfolio.ts](../src/domain/portfolio.ts) calcula el patrimonio a partir de los saldos, las reservas y los precios.
+
+Drizzle traduce las operaciones a consultas. El esquema conserva claves únicas, restricciones, protección contra modificaciones del historial y notificaciones. El dominio se prueba sin NestJS ni PostgreSQL. Las pruebas con PostgreSQL real cubren la coordinación entre conexiones y el rollback.
 
 ## ¿Qué pasa con dos compras que compiten por el mismo dinero?
 
@@ -41,13 +48,15 @@ sequenceDiagram
   T->>P: Bloquear cuenta con 1000
   B->>T: BUY 600 con clave B
   T->>P: Esperar la misma fila
-  P->>P: Registrar orden, reservar 600 y evento
-  P-->>A: NEW
-  P->>P: Recalcular disponible de 400
-  P-->>B: REJECTED
+  T->>P: Guardar orden y evento, confirmar transacción
+  T-->>A: NEW
+  P-->>T: Cuenta bloqueada para B, reserva de 600
+  T->>T: Calcular disponible de 400
+  T->>P: Guardar rechazo y confirmar transacción
+  T-->>B: REJECTED
 ```
 
-La llamada SQL es una transacción. Todas las rutas que afectan recursos siguen el mismo orden de bloqueo, primero usuario y luego orden. Se serializan incluso activos distintos de una misma cuenta. Es una decisión conservadora que reduce la concurrencia por cuenta. Una clave repetida recupera su respuesta original. Una clave distinta vuelve a verificar la disponibilidad.
+[PostgresUnitOfWork](../src/adapters/postgres/unit-of-work.ts) usa una única conexión y transacción de Drizzle por comando. Todas las rutas que afectan recursos siguen el mismo orden de bloqueo, primero usuario y luego orden. Se serializan incluso activos distintos de una misma cuenta. Es una decisión conservadora que reduce la concurrencia por cuenta. Una clave repetida recupera su respuesta original. Una clave distinta vuelve a verificar la disponibilidad.
 
 ## ¿Cómo se reconstruye el patrimonio?
 
@@ -98,7 +107,7 @@ La correlación entre procesos viaja en los eventos de negocio. La instrumentaci
 - El catálogo usa búsqueda por prefijo y trigramas sobre texto normalizado. Las búsquedas duran 60 segundos y las cotizaciones 5 segundos con una pequeña variación. Las cargas simultáneas se agrupan por proceso. Si la caché falla se consulta SQL.
 - Reservas, órdenes e historial financiero leen el primario. El reader admite retraso en precios visualizados y catálogo. El motor usa el precio del primario.
 - En local se usa LISTEN/NOTIFY. En AWS el registro de conexiones en PostgreSQL combina cambios sucesivos por revisión. Al crecer medir el costo del trigger por símbolo, el retraso de entrega y las conexiones por proceso. El siguiente paso para símbolos masivos sería separar el registro y distribuir por pub/sub.
-- Observar latencia p95, espera de locks, uso de conexiones, ACU y antigüedad de mensajes antes de particionar. Ejecutar `EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM search_assets('banco');` contra un catálogo representativo. Un scan secuencial sobre 66 filas es razonable.
+- Observar latencia p95, espera de locks, uso de conexiones, ACU y antigüedad de mensajes antes de particionar. Usar `EXPLAIN (ANALYZE, BUFFERS)` con la consulta de búsqueda generada por Drizzle contra un catálogo representativo. Un scan secuencial sobre 66 filas es razonable.
 
 ## Evolución
 

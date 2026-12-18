@@ -88,7 +88,11 @@ terraform -chdir=infra apply dev.tfplan
 
 El segundo plan usa el valor persistido en `dev.tfvars` y arranca los servicios solo después de que la migración termine con código cero. Ante un error, revisar la tarea en ECS y el grupo `/cocos/dev` en CloudWatch. Corregir la causa y repetir desde `request=...` si la infraestructura ya está lista. Para cambios posteriores conservar `start_services = true` y omitir el plan inicial.
 
-La migración en AWS importa solamente el esquema y los instrumentos. Para cada cuenta de prueba autorizada, provisionar el usuario con un operador de base de datos y asociarlo en `identities` al `sub` emitido por el pool de Cognito. No vincular cuentas por correo. Cargar fondos de prueba mediante una orden CASH_IN y su fill en la misma transacción, nunca editando balances.
+La migración en AWS importa solamente el esquema y los instrumentos. Para cada cuenta de prueba autorizada, provisionar el usuario con un operador de base de datos y asociarlo en `identities` al `sub` emitido por el pool de Cognito. No vincular cuentas por correo. Para fondear cuentas de prueba, una herramienta administrativa debe bloquear la cuenta, registrar CASH_IN y llamar a [bookFill](../src/adapters/postgres/settlement.ts) en la misma transacción. Insertar solo un fill dejaría los saldos y el ledger incompletos. La API pública no expone fondeo.
+
+### Actualización única desde las migraciones 01 a 08
+
+En instalaciones nuevas se crea el esquema directamente. Para actualizar una base anterior con `08.sql` aplicada, programar mantenimiento antes del primer despliegue. Detener el tráfico y todos los procesos anteriores, guardar una copia recuperable y ejecutar la tarea de migración de la nueva imagen. [La actualización](../db/upgrade.sql) retira las rutinas anteriores. Verificar que la vista `discrepancies` esté vacía antes de habilitar las nuevas tareas y reabrir el tráfico. Si falla la validación tras el commit, restaurar la copia antes de arrancar la imagen anterior. Este cambio requiere coordinación manual porque las dos imágenes son incompatibles con el mismo esquema.
 
 ## Activación de CI/CD
 

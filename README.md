@@ -6,6 +6,8 @@ Solución al [challenge de Cocos](https://github.com/cocos-capital/cocos-challen
 
 [OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Diseño y decisiones](docs/design.md) · [Operación en AWS](docs/aws.md)
 
+Para seguir una orden, empezá por [PlaceOrder](src/application/place-order.ts). Las reglas financieras están en [dominio](src/domain) y las transacciones de Drizzle en [PostgreSQL](src/adapters/postgres). Si tenés un volumen de la versión anterior, revisá [la migración](docs/aws.md#actualización-única-desde-las-migraciones-01-a-08) antes de actualizar.
+
 ## Los tres endpoints del challenge
 
 | Requisito | Prueba local |
@@ -18,9 +20,11 @@ Con los datos originales de la cuenta 1 se esperan $753.000 en efectivo y $627.5
 
 ## Probar en local
 
-Con Docker Compose v2 o superior, desde la raíz del repositorio, ejecutar
+Solo necesitás Git y Docker con Compose v2 para levantar la demo. Si ya estás en la raíz del repositorio, ejecutá únicamente la última línea.
 
 ```sh
+git clone https://github.com/brunomembrado/cocos-capital-backend.git
+cd cocos-capital-backend
 docker compose --profile sim up --build -d
 ```
 
@@ -83,6 +87,7 @@ Usar `source`, `date` y `observed` para distinguir origen, fecha y momento de in
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
+pnpm test:unit
 pnpm test
 bash test/verify.sh
 bash test/roles.sh
@@ -90,7 +95,7 @@ bash test/deployment.sh
 pnpm audit --prod
 ```
 
-El umbral unitario es 100% de líneas, sentencias, funciones y ramas de `src/**/*.ts`. Los tests de arranque aíslan servicios externos. El SQL, la migración, Docker y Terraform se comprueban por separado. `test/verify.sh` crea su propio proyecto Compose con PostgreSQL y Redis en los puertos de API 13301 y 13302. Al terminar elimina solamente su volumen temporal. `pnpm e2e` ejecuta el mismo script aislado para preservar las operaciones de la demo.
+`pnpm test:unit` verifica el 100 % de líneas, sentencias, funciones y ramas de dominio y aplicación sin base de datos. `pnpm test` exige esos mismos umbrales sobre todo `src`, incluyendo pruebas de integración con PostgreSQL efímero en Docker. Los tests de arranque aíslan servicios externos. El SQL, la migración, Docker y Terraform se comprueban por separado. `test/verify.sh` crea su propio proyecto Compose con PostgreSQL y Redis en los puertos de API 13301 y 13302. Al terminar elimina solamente su volumen temporal. `pnpm e2e` ejecuta el mismo script aislado para preservar las operaciones de la demo.
 
 Un emisor local de prueba firma tokens RS256 efímeros para verificar firma, vencimiento, emisor, cliente, scope y asociación de cuenta sobre la imagen de producción. La regresión comprueba las 17 operaciones contra sus esquemas de respuesta OpenAPI, incluye reintentos y carreras, recorre el WebSocket y verifica el ledger, la correlación de logs y la recuperación al caer Redis. `test/roles.sh` prueba los [permisos de los seis servicios](docs/roles.md) en otro PostgreSQL efímero. `test/deployment.sh` simula AWS y Docker para probar los caminos de despliegue y reversión.
 
@@ -109,6 +114,6 @@ Cada respuesta incluye `X-Request-Id` y `X-Trace-Id`. Para una orden V2, agregar
 
 ### Carga
 
-Para medir lecturas con k6 frente a la instancia local ejecutar `k6 run test/load.js`. El 17 de diciembre de 2026 se midieron 5.778 solicitudes, p95 de 91,38 ms y cero errores HTTP con 20 usuarios virtuales durante 30 segundos en Docker local y el conjunto de datos de ejemplo. Esa muestra no estima la capacidad de producción.
+Para medir lecturas con k6 frente a la instancia local ejecutar `k6 run test/load.js`. El 17 de diciembre de 2026 se midieron 6.741 solicitudes, p95 de 18,14 ms y cero errores HTTP con 20 usuarios virtuales durante 30 segundos en Docker local y el conjunto de datos de ejemplo. Esa muestra no estima la capacidad de producción.
 
 Para detener sin perder los datos ejecutar `docker compose --profile sim down`. El perfil de precios se detiene con `docker compose -p cocoslive --profile live --profile sim down`.

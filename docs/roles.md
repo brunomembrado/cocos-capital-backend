@@ -5,13 +5,13 @@ En AWS, cada proceso se conecta a la base de Cocos con un usuario de PostgreSQL 
 | Rol de PostgreSQL | Acceso |
 | --- | --- |
 | `cocos_read` | Consulta identidades, cartera, mercado, órdenes y ejecuciones. Emite tickets de conexión. |
-| `cocos_trading` | Resuelve identidades y ejecuta `submit_command` para enviar y cancelar órdenes. |
+| `cocos_trading` | Resuelve identidades y registra órdenes, cancelaciones, recibos y eventos. |
 | `cocos_socket` | Consume tickets y registra o elimina conexiones. La Lambda lee su propio secreto. |
 | `cocos_execution` | Concilia reportes, ejecuta la auditoría, procesa el outbox y entrega actualizaciones de cartera, órdenes y cotizaciones. Es el único proceso con acceso a SQS y a `ManageConnections`. |
 | `cocos_market` | Lee instrumentos y precios e inserta cotizaciones de demostración en dev. |
 | `cocos_simulator` | Ejecuta la simulación de reportes cuando está habilitada. |
 
-[La migración](../db/roles.cjs) limita los permisos directos por tabla y columna. Las funciones que necesitan mayores privilegios usan `SECURITY DEFINER` con un `search_path` fijo y esquemas de confianza. La función compartida `execution_step` verifica `session_user` para distinguir al simulador del consumidor. Los servicios tienen prohibido modificar directamente saldos, ejecuciones, asientos y órdenes. Las funciones auxiliares de negocio quedan fuera del alcance de `PUBLIC`.
+[La migración](../db/roles.cjs) limita los permisos directos por tabla y columna. Trading y ejecución pueden insertar ejecuciones y asientos, actualizar cantidades y costos en saldos y cambiar estado, cantidad ejecutada y fecha de las órdenes. Ninguno puede modificar ni borrar ejecuciones o asientos existentes. El permiso sobre `users.lock_marker` habilita el bloqueo de la cuenta sin conceder escritura sobre datos personales. El simulador puede cambiar estado y fecha y publicar reportes. Estas credenciales permiten escrituras directas, por lo que las reglas financieras dependen de que todo escritor use el flujo transaccional de TypeScript.
 
 ## Configuración y rotación
 
