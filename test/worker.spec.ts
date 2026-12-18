@@ -1,3 +1,5 @@
+import { database } from "./database";
+const { db, pool } = database("worker");
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { relay, interval, runStep } from "../src/adapters/worker";
 
@@ -7,16 +9,8 @@ afterAll(() => output.mockRestore());
 
 test("lease outbox row, correlate FIFO send and acknowledge after reconciliation", async () => {
   const event = { userid: 2, id: 3, requestId: "abc", traceId: "a".repeat(32) };
-  const db = {
-      query: jest
-        .fn()
-        .mockResolvedValueOnce({ rows: [{ id: "1", event, attempts: 2 }] })
-        .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{ data: { orderId: 3 } }] })
-        .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValue({ rows: [{ data: null }] }),
-    },
-    send = jest
+  await pool.query("insert into outbox(event,attempts) values($1,1)", [event]);
+  const send = jest
       .fn()
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({
@@ -27,10 +21,9 @@ test("lease outbox row, correlate FIFO send and acknowledge after reconciliation
   await relay(db, sqs, "url");
   await relay(db, sqs, "url");
   await runStep(db, "simulate");
-  expect(db.query).toHaveBeenCalledWith(
-    "select execution_step($1,$2) as data",
-    ["reconcile", 3],
-  );
+  expect(
+    (await pool.query("select sent from outbox")).rows[0].sent,
+  ).toBeTruthy();
   expect(send.mock.calls[0][0].input).toMatchObject({
     MessageDeduplicationId: "1",
     MessageGroupId: "2",
@@ -39,26 +32,25 @@ test("lease outbox row, correlate FIFO send and acknowledge after reconciliation
   expect(send).toHaveBeenCalledTimes(4);
   expect(output.mock.calls.map(([line]) => JSON.parse(line).event)).toEqual([
     "order.published",
-    "order.reconcile",
+
     "order.consumed",
   ]);
-  expect(JSON.parse(output.mock.calls[2][0])).toMatchObject({
+  expect(JSON.parse(output.mock.calls[1][0])).toMatchObject({
     requestId: event.requestId,
     traceId: event.traceId,
   });
 });
 
 test("failed reconciliation leaves the message for redelivery", async () => {
-  const query = jest
-    .fn()
-    .mockResolvedValueOnce({ rows: [] })
-    .mockRejectedValueOnce(Error("unavailable"));
+  await pool.query(
+    "insert into reports(id,orderid,qty,price) values('invalid',5,1,900)",
+  );
   const send = jest
     .fn()
     .mockResolvedValue({ Messages: [{ Body: '{"id":5}' }] });
   await expect(
-    relay({ query }, { send } as unknown as SQSClient, "url"),
-  ).rejects.toThrow("unavailable");
+    relay(db, { send } as unknown as SQSClient, "url"),
+  ).rejects.toThrow("Unknown simulator order");
   expect(send).toHaveBeenCalledTimes(1);
 });
 

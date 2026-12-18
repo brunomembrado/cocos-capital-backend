@@ -1,3 +1,7 @@
+jest.mock("../src/adapters/postgres", () => ({
+  ...jest.requireActual("../src/adapters/postgres"),
+  audit: jest.fn().mockResolvedValueOnce(3).mockResolvedValue(0),
+}));
 const mockQuery = jest.fn().mockResolvedValue({ rows: [{ audit: 0 }] });
 const mockListen = jest.fn();
 const mockClient = { connect: jest.fn(), query: mockQuery, on: jest.fn() };

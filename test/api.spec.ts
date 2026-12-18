@@ -3,11 +3,7 @@ import {
   tradingController,
   healthController,
 } from "../src/adapters/api";
-import {
-  PostgresReads,
-  PostgresAccess,
-  PostgresTrading,
-} from "../src/adapters/postgres";
+import { CommandError } from "../src/application/ports";
 import { withRequestContext } from "../src/application/request-context";
 import { Trading } from "../src/application/trading";
 import { identity } from "../src/adapters/auth";
@@ -24,13 +20,21 @@ const r = {
   body: { ticker: "PAMP", side: "BUY", type: "MARKET", size: 1 },
 };
 const receipt = { id: 42, status: "FILLED", price: "123.45" };
-const db = {
-  query: jest.fn().mockResolvedValue({
-    rows: [{ data: receipt, userid: 1, version: 1 }],
-  }),
+const pg = {
+  portfolio: jest.fn().mockResolvedValue(receipt),
+  issue: jest.fn().mockResolvedValue({}),
+  orders: jest.fn().mockResolvedValue([]),
+  order: jest.fn().mockResolvedValue(receipt),
+  quote: jest.fn().mockResolvedValue({}),
+  search: jest.fn().mockResolvedValue([]),
+  fills: jest.fn().mockResolvedValue([receipt]),
+  consume: jest.fn().mockResolvedValue({ userid: 1, version: 1 }),
 };
-const pg = new PostgresReads(db, db);
-const access = new PostgresAccess(db);
+const access = {
+  userForSubject: jest.fn().mockResolvedValue(1),
+  check: jest.fn(),
+};
+const store = { execute: jest.fn().mockResolvedValue(receipt) };
 const authenticate = async () => 1;
 const Read = readController(
   new Reads(
@@ -43,10 +47,7 @@ const Read = readController(
   authenticate,
 );
 const Health = healthController(access);
-const Trade = tradingController(
-  new Trading(new PostgresTrading(db)),
-  authenticate,
-);
+const Trade = tradingController(new Trading(store), authenticate);
 const read = new Read();
 const trade = new Trade();
 
@@ -65,16 +66,16 @@ test("query controllers scope resources to account and version", async () => {
   expect(
     await read.executions({ ...r, params: { v: "v2", id: 1 } }),
   ).toHaveLength(1);
-  db.query.mockResolvedValueOnce({ rows: [] });
+  pg.portfolio.mockResolvedValueOnce(undefined);
   await expect(read.portfolio(r)).rejects.toMatchObject({ status: 404 });
-  db.query.mockResolvedValueOnce({ rows: [] });
+  pg.issue.mockResolvedValueOnce(undefined);
   await expect(read.tickets(r)).rejects.toMatchObject({ status: 404 });
   await expect(
     read.portfolio({ ...r, params: { v: "v3" } }),
   ).rejects.toMatchObject({ status: 400 });
 });
 
-test("place and cancel commands share HTTP correlation with SQL and structured receipts", async () => {
+test("place and cancel commands share HTTP correlation with commands and structured receipts", async () => {
   const logs = jest.spyOn(console, "log").mockImplementation(() => {});
   const context = { requestId: randomUUID(), traceId: "1".repeat(32) };
   try {
@@ -82,15 +83,23 @@ test("place and cancel commands share HTTP correlation with SQL and structured r
       expect(await trade.submit({ ...r, params: { v: "v1" } })).toEqual(
         receipt,
       );
-      expect(db.query).toHaveBeenLastCalledWith(
-        "select submit_command($1,$2,$3,$4,$5,$6,$7) as data",
-        [1, 1, "abc", r.body, null, context.requestId, context.traceId],
-      );
+      expect(store.execute).toHaveBeenLastCalledWith({
+        user: 1,
+        version: 1,
+        key: "abc",
+        order: r.body,
+        cancelId: null,
+        context,
+      });
       expect(await trade.submit(r)).toEqual(receipt);
-      expect(db.query).toHaveBeenLastCalledWith(
-        expect.stringContaining("submit_command"),
-        [1, 1, "abc", null, 1, context.requestId, context.traceId],
-      );
+      expect(store.execute).toHaveBeenLastCalledWith({
+        user: 1,
+        version: 1,
+        key: "abc",
+        order: null,
+        cancelId: 1,
+        context,
+      });
     });
     for (const [line] of logs.mock.calls) {
       expect(JSON.parse(line)).toMatchObject({
@@ -113,14 +122,12 @@ test("place and cancel commands share HTTP correlation with SQL and structured r
 
 test("translate known command failures and keep infrastructure errors private", async () => {
   for (const [code, status] of [
-    ["P0404", 404],
-    ["P0409", 409],
-    ["P0422", 422],
-    ["P0503", 503],
+    ["not_found", 404],
+    ["conflict", 409],
+    ["invalid_order", 422],
+    ["unavailable", 503],
   ] as const) {
-    db.query.mockRejectedValueOnce(
-      Object.assign(new Error("private"), { code }),
-    );
+    store.execute.mockRejectedValueOnce(new CommandError(code));
     await expect(trade.submit(r)).rejects.toMatchObject({
       status,
       message: expect.not.stringContaining("private"),
@@ -130,7 +137,7 @@ test("translate known command failures and keep infrastructure errors private", 
     new Error("connection failed"),
     Object.assign(new Error("unknown"), { code: "08006" }),
   ]) {
-    db.query.mockRejectedValueOnce(error);
+    store.execute.mockRejectedValueOnce(error);
     await expect(trade.submit(r)).rejects.toBe(error);
   }
 });
@@ -168,7 +175,7 @@ test("cloud validates access token and ignores spoofed account", async () => {
     ).rejects.toThrow();
   }
   await expect(identity(access, {}, verify)(r)).rejects.toThrow();
-  db.query.mockResolvedValueOnce({ rows: [] });
+  access.userForSubject.mockResolvedValueOnce(undefined);
   await expect(
     identity(access, { CLIENT_ID: "ok" }, verify)(r),
   ).rejects.toMatchObject({ status: 401 });
@@ -191,9 +198,7 @@ test("websocket snapshots, cleanup and failures", async () => {
   expect(ws.send).toHaveBeenCalledTimes(1);
   ws.emit("close");
   expect(events.listenerCount("1:1")).toBe(0);
-  db.query
-    .mockResolvedValueOnce({ rows: [{ userid: 1, version: 1 }] })
-    .mockRejectedValueOnce(Error());
+  pg.quote.mockRejectedValueOnce(Error());
   await connect(ws, { url: url + "quote:PAMP" });
   expect(ws.close).toHaveBeenCalledWith(1011);
   jest.advanceTimersByTime(600000);

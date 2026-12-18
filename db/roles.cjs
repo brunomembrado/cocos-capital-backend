@@ -1,31 +1,49 @@
-// The target is a dedicated Cocos database. Always run inside migrate's transaction.
+// Only account writers may book fills. No runtime role can rewrite ledger history.
+function writer(role) {
+  return `
+ GRANT SELECT(id),UPDATE(lock_marker) ON users TO ${role};
+ GRANT SELECT ON orders, quotes, instruments, balances, ledger, fills, order_context TO ${role};
+ GRANT UPDATE(status,filled,updated) ON orders TO ${role};
+ GRANT INSERT ON fills,ledger,outbox TO ${role};
+ GRANT INSERT,UPDATE(qty,average) ON balances TO ${role};
+ GRANT USAGE ON SEQUENCE outbox_id_seq TO ${role};`;
+}
 const permissions = {
   read: `
-    GRANT SELECT(id) ON users TO cocos_read;
-    GRANT SELECT ON identities, orders, fills, quotes TO cocos_read;
-    GRANT EXECUTE ON FUNCTION portfolio(int,int), search_assets(text) TO cocos_read;
-    GRANT INSERT(userid,version), SELECT(token,expires) ON tickets TO cocos_read;`,
-  trading: `
-    GRANT SELECT ON identities TO cocos_trading;
-    GRANT EXECUTE ON FUNCTION submit_command(int,int,text,jsonb,int,text,text) TO cocos_trading;`,
+ GRANT SELECT(id) ON users TO cocos_read;
+ GRANT SELECT ON identities,orders,fills,quotes,instruments,balances TO cocos_read;
+ GRANT INSERT,SELECT(token,expires) ON tickets TO cocos_read;`,
+  trading:
+    writer("cocos_trading") +
+    `
+ GRANT SELECT ON identities,worker_health TO cocos_trading;
+ GRANT INSERT ON orders TO cocos_trading;
+ GRANT INSERT,UPDATE(request_id,trace_id) ON order_context TO cocos_trading;
+ GRANT INSERT,SELECT ON requests TO cocos_trading;
+ GRANT USAGE ON SEQUENCE orders_id_seq TO cocos_trading;`,
   socket: `
-    GRANT SELECT, DELETE ON tickets TO cocos_socket;
-    GRANT INSERT(connection,userid,version,channel), SELECT(connection), DELETE ON sockets TO cocos_socket;`,
-  execution: `
-    GRANT EXECUTE ON FUNCTION execution_step(text,int), audit(), portfolio(int,int) TO cocos_execution;
-    GRANT SELECT(id) ON users TO cocos_execution;
-    GRANT SELECT ON orders, quotes TO cocos_execution;
-    GRANT SELECT, UPDATE(sent,lease_until,attempts) ON outbox TO cocos_execution;
-    GRANT SELECT, UPDATE(delivered), DELETE ON sockets TO cocos_execution;`,
-  market: `
-    GRANT SELECT ON quotes TO cocos_market;
-    GRANT SELECT(id,ticker) ON instruments TO cocos_market;
-    GRANT INSERT(instrumentid,date,close,previousclose,source,observed), SELECT(instrumentid) ON marketdata TO cocos_market;
-    GRANT USAGE ON SEQUENCE marketdata_id_seq TO cocos_market;`,
+ GRANT SELECT,DELETE ON tickets TO cocos_socket;
+ GRANT INSERT,SELECT(connection),DELETE ON sockets TO cocos_socket;`,
+  execution:
+    writer("cocos_execution") +
+    `
+ GRANT SELECT ON discrepancies TO cocos_execution;
+ GRANT SELECT,UPDATE(applied) ON reports TO cocos_execution;
+ GRANT SELECT,INSERT,UPDATE(seen_at) ON worker_health TO cocos_execution;
+ GRANT SELECT,UPDATE(sent,lease_until,attempts) ON outbox TO cocos_execution;
+ GRANT SELECT,UPDATE(delivered),DELETE ON sockets TO cocos_execution;
+ GRANT SELECT(expires),DELETE ON tickets TO cocos_execution;`,
   simulator: `
-    GRANT EXECUTE ON FUNCTION execution_step(text,int) TO cocos_simulator;`,
+ GRANT SELECT ON quotes,orders,order_context TO cocos_simulator;
+ GRANT UPDATE(status,updated) ON orders TO cocos_simulator;
+ GRANT INSERT,SELECT ON reports TO cocos_simulator;
+ GRANT SELECT,INSERT,UPDATE(seen_at) ON worker_health TO cocos_simulator;`,
+  market: `
+ GRANT SELECT ON quotes TO cocos_market;
+ GRANT SELECT(id,ticker) ON instruments TO cocos_market;
+ GRANT INSERT ON marketdata TO cocos_market;
+ GRANT USAGE ON SEQUENCE marketdata_id_seq TO cocos_market;`,
 };
-
 module.exports = async (db, env) => {
   const required = ["read", "trading", "socket", "execution"];
   const services = Object.keys(permissions);
@@ -56,11 +74,6 @@ module.exports = async (db, env) => {
         EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
       END LOOP;
     END $$;
-    ALTER FUNCTION submit_command(int,int,text,jsonb,int,text,text) SECURITY DEFINER SET search_path = pg_catalog,public,pg_temp;
-    ALTER FUNCTION execution_step(text,int) SECURITY DEFINER SET search_path = pg_catalog,public,pg_temp;
-    ALTER FUNCTION audit() SECURITY DEFINER SET search_path = pg_catalog,public,pg_temp;
-    ALTER FUNCTION portfolio(int,int) SECURITY DEFINER SET search_path = pg_catalog,public,pg_temp;
-    ALTER FUNCTION search_assets(text) SECURITY DEFINER SET search_path = pg_catalog,public,pg_temp;
     ALTER FUNCTION wake_subscribers() SECURITY DEFINER SET search_path = pg_catalog,public,pg_temp;
   `);
   for (const name of services) {

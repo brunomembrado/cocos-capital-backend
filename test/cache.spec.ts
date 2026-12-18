@@ -1,3 +1,5 @@
+import { database } from "./database";
+const { db } = database("cache");
 import { Cache, ingest } from "../src/adapters/cache";
 test("cache coalesces misses and survives outages", async () => {
   const redis = {
@@ -15,18 +17,14 @@ test("cache coalesces misses and survives outages", async () => {
   expect(redis.set).toHaveBeenCalledTimes(1);
 });
 test("updates invalidate quote cache", async () => {
-  const db = {
-      query: jest.fn().mockResolvedValue({ rows: [{ ticker: "PAMP" }] }),
-    },
-    c = { del: jest.fn() };
+  const c = { del: jest.fn() };
   await ingest(db, c, async () => Response.json([{ symbol: "PAMP", c: 1 }]));
+  await ingest(db, c, async () => Response.json([]));
   expect(c.del).toHaveBeenCalledWith("quote:PAMP");
   await expect(ingest(db, c, async () => Response.error())).rejects.toThrow();
 });
 test("default feed rejects non price responses", async () => {
   const stub = jest.spyOn(global, "fetch").mockResolvedValue(Response.error());
-  await expect(
-    ingest({ query: jest.fn() }, { del: jest.fn() }),
-  ).rejects.toThrow();
+  await expect(ingest(db, { del: jest.fn() })).rejects.toThrow();
   stub.mockRestore();
 });

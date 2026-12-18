@@ -1,3 +1,7 @@
+import { eq, and, isNull, lt, or, sql, notExists } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { executionStep } from "./postgres/jobs";
+import { outbox } from "./postgres/schema";
 import type { Database } from "./postgres";
 import { logEvent } from "../application/request-context";
 import {
@@ -13,11 +17,8 @@ export async function runStep(
   job: "simulate" | "reconcile",
   target: number | null = null,
 ) {
-  const { rows } = await db.query<{ data: Record<string, unknown> | null }>(
-    "select execution_step($1,$2) as data",
-    [job, target],
-  );
-  if (rows[0].data) logEvent("order." + job, rows[0].data);
+  const event = await executionStep(db, job, target);
+  if (event) logEvent("order." + job, event);
 }
 
 const envelope = z.object({
@@ -32,27 +33,42 @@ const envelope = z.object({
     .nullish(),
 });
 
-type Pending = {
-  id: string;
-  event: { userid: number; id: number; requestId?: string; traceId?: string };
-  attempts: number;
-};
-
 export async function relay(db: Database, sqs: SQSClient, url: string) {
   // Claim before the network call. After a crash the lease expires and the
   // original deduplication ID is reused. Keep each account's events in order.
-  const {
-    rows: [event],
-  } = await db.query<Pending>(
-    `update outbox set lease_until=now()+interval '60 seconds', attempts=attempts+1
-     where id=(
-       select e.id from outbox e where e.sent is null
-       and (e.lease_until is null or e.lease_until<now())
-       and not exists(select from outbox older where older.sent is null
-         and older.event->>'userid'=e.event->>'userid' and older.id<e.id)
-       order by e.id limit 1 for update skip locked
-     ) returning id,event,attempts`,
-  );
+  const older = alias(outbox, "older");
+  const next = db
+    .select({ id: outbox.id })
+    .from(outbox)
+    .where(
+      and(
+        isNull(outbox.sent),
+        or(isNull(outbox.lease), lt(outbox.lease, sql`now()`)),
+        notExists(
+          db
+            .select()
+            .from(older)
+            .where(
+              and(
+                isNull(older.sent),
+                lt(older.id, outbox.id),
+                sql`${older.event}->>'userid'=${outbox.event}->>'userid'`,
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(outbox.id)
+    .limit(1)
+    .for("update", { skipLocked: true });
+  const [event] = await db
+    .update(outbox)
+    .set({
+      lease: sql`now()+interval '60 seconds'`,
+      attempts: sql`${outbox.attempts}+1`,
+    })
+    .where(eq(outbox.id, next))
+    .returning();
   if (event) {
     await sqs.send(
       new SendMessageCommand({
@@ -62,15 +78,15 @@ export async function relay(db: Database, sqs: SQSClient, url: string) {
         MessageBody: JSON.stringify(event.event),
       }),
     );
-    await db.query("update outbox set sent=now() where id=$1 and attempts=$2", [
-      event.id,
-      event.attempts,
-    ]);
+    await db
+      .update(outbox)
+      .set({ sent: new Date() })
+      .where(and(eq(outbox.id, event.id), eq(outbox.attempts, event.attempts)));
     logEvent("order.published", {
       requestId: event.event.requestId,
       traceId: event.event.traceId,
       orderId: event.event.id,
-      eventId: event.id,
+      eventId: String(event.id),
       attempt: event.attempts,
     });
   }

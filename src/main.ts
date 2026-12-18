@@ -17,12 +17,10 @@ import {
   tradingController,
   healthController,
 } from "./adapters/api";
-import {
-  PostgresAccess,
-  PostgresReads,
-  PostgresTrading,
-  audit,
-} from "./adapters/postgres";
+import { PostgresAccess, PostgresReads, audit } from "./adapters/postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { PlaceOrder } from "./application/place-order";
+import { PostgresUnitOfWork } from "./adapters/postgres/unit-of-work";
 import { Trading } from "./application/trading";
 import { logEvent } from "./application/request-context";
 import { localStream } from "./adapters/stream";
@@ -37,11 +35,13 @@ function cacheConnection(env: NodeJS.ProcessEnv) {
     : new Redis({ host, maxRetriesPerRequest: 1 });
 }
 export async function main(env: NodeJS.ProcessEnv) {
-  const db = new Pool({
-    max: 10,
-    connectionTimeoutMillis: 5000,
-    statement_timeout: 5000,
-  });
+  const db = drizzle(
+    new Pool({
+      max: 10,
+      connectionTimeoutMillis: 5000,
+      statement_timeout: 5000,
+    }),
+  );
   const role = env.ROLE;
   if (role === "simulator") {
     interval(() => runStep(db, "simulate"), 250);
@@ -75,12 +75,14 @@ export async function main(env: NodeJS.ProcessEnv) {
   }
   const reader =
     role === "read" && env.READER_HOST
-      ? new Pool({
-          host: env.READER_HOST,
-          max: 5,
-          connectionTimeoutMillis: 5000,
-          statement_timeout: 5000,
-        })
+      ? drizzle(
+          new Pool({
+            host: env.READER_HOST,
+            max: 5,
+            connectionTimeoutMillis: 5000,
+            statement_timeout: 5000,
+          }),
+        )
       : db;
   const reads = new PostgresReads(db, reader);
   const issuer = env.ISSUER;
@@ -104,7 +106,10 @@ export async function main(env: NodeJS.ProcessEnv) {
   const controllers = [
     healthController(access),
     role === "trading"
-      ? tradingController(new Trading(new PostgresTrading(db)), auth)
+      ? tradingController(
+          new Trading(new PlaceOrder(new PostgresUnitOfWork(db))),
+          auth,
+        )
       : readController(new Reads(reads, new Cache(cacheConnection(env))), auth),
   ];
   @Module({ controllers })

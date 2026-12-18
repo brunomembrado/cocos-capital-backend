@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import { prices, quotes } from "./postgres/schema";
+import { marketUpdate } from "../domain/market";
 import type { Redis } from "ioredis";
 import type { Database } from "./postgres";
 import type { ReadCache } from "../application/ports";
@@ -40,16 +43,17 @@ export async function ingest(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw Error("Data912 unavailable");
-  const prices = feed.parse(await response.json());
-  const changes = await db.query<{ ticker: string }>(
-    `insert into marketdata(instrumentid,date,close,previousclose,source,observed)
- select q.id,current_date,d.c,case when q.source<>'data912' then null
- when q.date=current_date then q.previousclose
- when q.date>=current_date-4 then q.close end,'data912',now()
- from jsonb_to_recordset($1::jsonb) as d(symbol text,c numeric) join quotes q on q.ticker=d.symbol
- where d.c>0 and q.type='ACCIONES' and (q.date is distinct from current_date or q.close is distinct from round(d.c,2))
- returning (select ticker from instruments where id=instrumentid) ticker`,
-    [JSON.stringify(prices)],
+  const feedRows = feed.parse(await response.json());
+  const symbols = new Map(feedRows.map((row) => [row.symbol, row.c]));
+  const now = new Date();
+  const current = await db
+    .select()
+    .from(quotes)
+    .where(eq(quotes.type, "ACCIONES"));
+  const updates = current.flatMap((quote) =>
+    marketUpdate(quote, symbols.get(quote.ticker), now),
   );
-  for (const { ticker } of changes.rows) await cache.del("quote:" + ticker);
+  if (!updates.length) return;
+  await db.insert(prices).values(updates.map((update) => update.price));
+  for (const { ticker } of updates) await cache.del("quote:" + ticker);
 }

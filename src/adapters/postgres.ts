@@ -1,153 +1,130 @@
-import { CommandError } from "../application/ports";
+import { and, eq, lt, gt, ne, desc, sql } from "drizzle-orm";
 import type {
   Access,
   AccountQueries,
-  Asset,
-  Command,
-  CommandStore,
-  Fill,
   MarketQueries,
-  OrderRow,
-  Portfolio,
-  Quote,
-  Receipt,
-  Session,
-  Ticket,
   Tickets,
   Version,
 } from "../application/ports";
-
-export interface Database {
-  query<Row extends Record<string, unknown> = Record<string, unknown>>(
-    sql: string,
-    args?: unknown[],
-  ): Promise<{ rows: Row[] }>;
-}
+import { portfolio } from "../domain/portfolio";
+import { holdings, type Session } from "./postgres/account";
+import {
+  users,
+  identities,
+  instruments,
+  quotes,
+  orders,
+  fills,
+  tickets,
+} from "./postgres/schema";
+export { audit } from "./postgres/jobs";
+export type Database = Session;
 
 export class PostgresAccess implements Access {
-  constructor(private db: Database) {}
+  constructor(private db: Session) {}
   async userForSubject(subject: string) {
-    const { rows } = await this.db.query<{ userid: number }>(
-      "select userid from identities where subject=$1",
-      [subject],
-    );
-    return rows[0]?.userid;
+    const [identity] = await this.db
+      .select()
+      .from(identities)
+      .where(eq(identities.subject, subject));
+    return identity?.userid;
   }
   async check() {
-    await this.db.query("select 1");
+    await this.db.execute(sql`select 1`);
   }
 }
 
-const orderColumns =
-  "id,instrumentid,userid,size,price,type,side,status,datetime,filled,version,reason,updated";
 export class PostgresReads implements AccountQueries, MarketQueries, Tickets {
   constructor(
-    private writer: Database,
-    private reader: Database,
+    private writer: Session,
+    private reader: Session,
   ) {}
-  async portfolio(user: number, version: Version) {
-    // portfolio() aggregates to zero even for a nonexistent account.
-    const { rows } = await this.writer.query<{ data: Portfolio }>(
-      "select portfolio(id,$2) as data from users where id=$1",
-      [user, version],
+  portfolio(user: number, version: Version) {
+    return this.writer.transaction(
+      async (tx) => {
+        const [account] = await tx
+          .select()
+          .from(users)
+          .where(eq(users.id, user));
+        if (!account) return undefined;
+        return portfolio(await holdings(tx, user, version));
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
     );
-    return rows[0]?.data;
   }
   async search(term: string) {
-    return (
-      await this.reader.query<Asset>("select * from search_assets($1)", [term])
-    ).rows;
-  }
-  async quote(ticker: string) {
-    return (
-      await this.reader.query<Quote>(
-        "select ticker,close,previousclose,date,source,observed from quotes where ticker=$1 and type<>'MONEDA'",
-        [ticker],
+    const { id, ticker, name, type, search } = instruments;
+    const normalized = sql`lower(unaccent(${term}))`;
+    return this.reader
+      .select({ id, ticker, name })
+      .from(instruments)
+      .where(
+        and(
+          ne(type, "MONEDA"),
+          sql`(${search} like '%' || ${normalized} || '%' or ${search} %> ${normalized})`,
+        ),
       )
-    ).rows[0];
+      .orderBy(
+        desc(sql`${ticker}=upper(${normalized})`),
+        desc(sql`starts_with(${ticker},upper(${normalized}))`),
+        desc(sql`word_similarity(${normalized},${search})`),
+        ticker,
+      )
+      .limit(50);
+  }
+  async quote(symbol: string) {
+    const { ticker, close, previousclose, date, source, observed, type } =
+      quotes;
+    const [quote] = await this.reader
+      .select({ ticker, close, previousclose, date, source, observed })
+      .from(quotes)
+      .where(and(eq(ticker, symbol), ne(type, "MONEDA")));
+    return quote;
+  }
+  private ownedBy(user: number, version: Version) {
+    return and(eq(orders.userid, user), eq(orders.version, version));
   }
   async orders(user: number, version: Version, cursor: number) {
-    return (
-      await this.writer.query<OrderRow>(
-        `select ${orderColumns} from orders where userid=$1 and version=$2 and id<$3 order by id desc limit 50`,
-        [user, version, cursor],
-      )
-    ).rows;
+    return this.writer
+      .select()
+      .from(orders)
+      .where(and(this.ownedBy(user, version), lt(orders.id, cursor)))
+      .orderBy(desc(orders.id))
+      .limit(50);
   }
   async order(user: number, version: Version, id: number) {
-    return (
-      await this.writer.query<OrderRow>(
-        `select ${orderColumns} from orders where userid=$1 and version=$2 and id=$3`,
-        [user, version, id],
-      )
-    ).rows[0];
+    const [order] = await this.writer
+      .select()
+      .from(orders)
+      .where(and(this.ownedBy(user, version), eq(orders.id, id)));
+    return order;
   }
   async fills(user: number, id: number) {
-    return (
-      await this.writer.query<Fill>(
-        "select f.id,f.orderid,f.qty,f.price,f.created from fills f join orders o on o.id=f.orderid where o.userid=$1 and o.version=2 and o.id=$2 order by f.created,f.id",
-        [user, id],
-      )
-    ).rows;
+    const rows = await this.writer
+      .select({ fill: fills })
+      .from(fills)
+      .innerJoin(orders, eq(orders.id, fills.orderid))
+      .where(and(this.ownedBy(user, 2), eq(orders.id, id)))
+      .orderBy(fills.created, fills.id);
+    return rows.map((row) => row.fill);
   }
   async issue(user: number, version: Version) {
-    return (
-      await this.writer.query<Ticket>(
-        "insert into tickets(userid,version) select id,$2 from users where id=$1 returning token,expires",
-        [user, version],
-      )
-    ).rows[0];
+    const [account] = await this.writer
+      .select()
+      .from(users)
+      .where(eq(users.id, user));
+    if (!account) return undefined;
+    const [ticket] = await this.writer
+      .insert(tickets)
+      .values({ userid: user, version })
+      .returning({ token: tickets.token, expires: tickets.expires });
+    return ticket;
   }
   async consume(token: string) {
-    return (
-      await this.writer.query<Session>(
-        "delete from tickets where token=$1 and expires>now() returning userid,version",
-        [token],
-      )
-    ).rows[0];
+    const [session] = await this.writer
+      .delete(tickets)
+      .where(and(eq(tickets.token, token), gt(tickets.expires, sql`now()`)))
+      .returning({ userid: tickets.userid, version: tickets.version });
+    return session;
   }
-}
-
-const reasons = {
-  P0404: "not_found",
-  P0409: "conflict",
-  P0422: "invalid_order",
-  P0503: "unavailable",
-} as const;
-
-export class PostgresTrading implements CommandStore {
-  constructor(private writer: Database) {}
-  async execute({ user, version, key, order, cancelId, context }: Command) {
-    try {
-      const { rows } = await this.writer.query<{ data: Receipt }>(
-        "select submit_command($1,$2,$3,$4,$5,$6,$7) as data",
-        [
-          user,
-          version,
-          key,
-          order,
-          cancelId,
-          context.requestId,
-          context.traceId,
-        ],
-      );
-      return rows[0].data;
-    } catch (error) {
-      // Translate recognized business failures only. Never echo arbitrary DB text.
-      if (
-        error instanceof Error &&
-        "code" in error &&
-        typeof error.code === "string" &&
-        Object.hasOwn(reasons, error.code)
-      ) {
-        throw new CommandError(reasons[error.code as keyof typeof reasons]);
-      }
-      throw error;
-    }
-  }
-}
-
-export async function audit(db: Database) {
-  const { rows } = await db.query<{ audit: string }>("select audit()");
-  return Number(rows[0].audit);
 }

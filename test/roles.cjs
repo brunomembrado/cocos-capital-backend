@@ -1,8 +1,13 @@
 const assert = require("node:assert/strict");
+const { drizzle } = require("drizzle-orm/node-postgres");
+const { PlaceOrder } = require("../dist/application/place-order");
+const {
+  PostgresUnitOfWork,
+} = require("../dist/adapters/postgres/unit-of-work");
 const { Client } = require("pg");
 const {
   PostgresReads,
-  PostgresTrading,
+
   PostgresAccess,
   audit,
 } = require("../dist/adapters/postgres");
@@ -38,37 +43,43 @@ async function test() {
       clients[name] = db;
       for (const sql of [
         "select email from users",
-        "update balances set qty=0",
         "delete from ledger",
-        "insert into fills(id) values('bad')",
-        "update orders set status='FILLED'",
-        "update worker_health set seen_at=now()",
-        "select trade(1,1,'bad','{}',null)",
-        "select reconcile()",
-        "select simulate()",
+        "delete from fills",
+        "update ledger set delta=0",
+        "update orders set price=0",
+        "update users set email='bad'",
         "create table public.shadow(id integer)",
       ])
         await denied(db, sql);
+      if (!["execution", "trading"].includes(name)) {
+        await denied(db, "update balances set qty=0");
+        await denied(db, "insert into fills(id) values('bad')");
+      }
+      if (!["execution", "simulator"].includes(name))
+        await denied(db, "update worker_health set seen_at=now()");
       if (name !== "trading")
-        await denied(
-          db,
-          "select submit_command(1,1,'bad','{}',null,'req','trace')",
-        );
-      if (name !== "execution") await denied(db, "select audit()");
+        await denied(db, "insert into orders(size) values(1)");
+      if (name !== "execution")
+        await denied(db, "update reports set applied=now()");
       if (name !== "market")
         await denied(db, "insert into marketdata(close) values(100)");
-      if (name !== "socket") await denied(db, "delete from tickets");
+      if (!["execution", "socket"].includes(name))
+        await denied(db, "delete from tickets");
     }
-    const { read, trading, socket, execution, simulator, market } = clients;
-    await denied(simulator, "select execution_step('reconcile')");
-    await denied(execution, "select execution_step('simulate')");
-    await denied(read, "select * from sockets");
-    await denied(trading, "select * from orders");
-    await denied(market, "select portfolio(1,1)");
-    await denied(socket, "select * from identities");
-    await denied(execution, "update outbox set event='{}'");
-    await denied(execution, "insert into reports(id) values('bad')");
-
+    const { read, trading, socket, execution, simulator, market } =
+      Object.fromEntries(
+        Object.entries(clients).map(([name, client]) => [
+          name,
+          drizzle(client),
+        ]),
+      );
+    await denied(clients.simulator, "insert into ledger(delta) values(1)");
+    await denied(clients.read, "select * from sockets");
+    await denied(clients.trading, "delete from orders");
+    await denied(clients.market, "select * from balances");
+    await denied(clients.socket, "select * from identities");
+    await denied(clients.execution, "update outbox set event='{}'");
+    await denied(clients.execution, "insert into reports(id) values('bad')");
     for (const db of [read, trading])
       await new PostgresAccess(db).userForSubject("test");
     const reads = new PostgresReads(read, read);
@@ -78,7 +89,7 @@ async function test() {
     const redeem = new PostgresReads(socket, socket);
     assert.deepEqual(await redeem.consume(token), { userid: 1, version: 1 });
     assert.equal(await redeem.consume(token), undefined);
-    await socket.query(
+    await clients.socket.query(
       "insert into sockets(connection,userid,version,channel) values('ws',1,1,'portfolio')",
     );
 
@@ -89,10 +100,11 @@ async function test() {
     await runStep(execution, "reconcile");
     await runStep(simulator, "simulate");
     const place = (version) =>
-      new PostgresTrading(trading).execute({
+      new PlaceOrder(new PostgresUnitOfWork(trading)).execute({
         user: 1,
         version,
         key: "order",
+        cancelId: null,
         order: { ticker: "PAMP", size: 2, type: "MARKET", side: "BUY" },
         context: { requestId: "roles", traceId: "a".repeat(32) },
       });
@@ -136,7 +148,7 @@ async function test() {
       send: async ({ input }) => sent.push(input.ConnectionId),
     });
     assert.deepEqual(sent, ["ws"]);
-    await socket.query("delete from sockets where connection='ws'");
+    await clients.socket.query("delete from sockets where connection='ws'");
     console.log("Six runtime roles passed PostgreSQL grants and denial checks");
   } finally {
     await Promise.all(Object.values(clients).map((db) => db.end()));

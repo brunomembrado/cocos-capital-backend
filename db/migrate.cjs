@@ -1,48 +1,57 @@
-const { Client } = require("pg"),
-  fs = require("node:fs");
-(async () => {
+const { Client } = require("pg");
+const { readFileSync } = require("node:fs");
+const { drizzle } = require("drizzle-orm/node-postgres");
+const { importHistory } = require("../dist/adapters/postgres/import-history");
+const read = (file) => readFileSync("db/" + file, "utf8");
+
+async function initialize(db) {
+  const source = read("00.sql");
+  if (process.env.SEED === "neon") await require("./source.cjs")(db, source);
+  else if (process.env.SEED === "demo") await db.query(source);
+  else {
+    // AWS receives the empty account schema and the public instrument catalog.
+    const schema = source.split("INSERT INTO users")[0];
+    const instruments = source.slice(
+      source.indexOf("INSERT INTO instruments"),
+      source.indexOf('INSERT INTO "marketdata"'),
+    );
+    await db.query(schema + instruments);
+  }
+  for (const name of ["catalog", "accounting", "subscriptions"])
+    await db.query(read("schema/" + name + ".sql"));
+  await importHistory(drizzle(db));
+}
+
+async function migrate() {
   if (process.env.PGHOST?.endsWith(".neon.tech"))
     throw Error("Never migrate the challenge origin");
   const db = new Client();
   await db.connect();
   try {
+    await db.query("begin");
+    await db.query("select pg_advisory_xact_lock(53669)");
     await db.query(
-      "begin;select pg_advisory_xact_lock(53669);create table if not exists migrations(file text primary key)",
+      "create table if not exists migrations(file text primary key)",
     );
-    for (const file of fs
-      .readdirSync("db")
-      .filter((f) => f.endsWith(".sql"))
-      .sort()) {
-      if (
-        (
-          await db.query(
-            "insert into migrations values($1) on conflict do nothing returning file",
-            [file],
-          )
-        ).rowCount
-      ) {
-        const sql = fs.readFileSync("db/" + file, "utf8");
-        if (file === "00.sql" && process.env.SEED === "neon") {
-          await require("./source.cjs")(db, sql);
-          continue;
-        }
-        await db.query(
-          file === "00.sql" && process.env.SEED !== "demo"
-            ? sql.split("INSERT INTO users")[0] +
-                sql.slice(
-                  sql.indexOf("INSERT INTO instruments"),
-                  sql.indexOf('INSERT INTO "marketdata"'),
-                )
-            : sql,
-        );
-      }
+    const { rows } = await db.query("select file from migrations");
+    const applied = new Set(rows.map((row) => row.file));
+    if (!applied.has("typescript-v1")) {
+      if (applied.has("08.sql")) await db.query(read("upgrade.sql"));
+      else if (applied.size === 0) await initialize(db);
+      else throw Error("Incomplete legacy migration");
+      await db.query(read("schema/integrity.sql"));
+      await db.query("insert into migrations values('typescript-v1')");
     }
     await require("./roles.cjs")(db, process.env);
     await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
   } finally {
     await db.end();
   }
-})().catch((err) => {
-  console.error("Migration failed", err.code ?? err.name);
+}
+migrate().catch((error) => {
+  console.error("Migration failed", error.code ?? error.name);
   process.exitCode = 1;
 });

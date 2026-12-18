@@ -1,9 +1,8 @@
+import { database } from "./database";
+import pg from "pg";
+const { db, pool } = database("sockets");
 import { handler, broadcast } from "../src/adapters/socket";
 import { randomUUID } from "node:crypto";
-const mockQuery = jest
-  .fn()
-  .mockResolvedValue({ rows: [{ userid: 1, version: 1 }] });
-jest.mock("pg", () => ({ Pool: jest.fn(() => ({ query: mockQuery })) }));
 jest.mock("@aws-sdk/client-secrets-manager", () => ({
   GetSecretValueCommand: jest.fn(),
   SecretsManagerClient: jest.fn(() => ({
@@ -11,15 +10,21 @@ jest.mock("@aws-sdk/client-secrets-manager", () => ({
   })),
 }));
 test("socket lifecycle", async () => {
+  const token = randomUUID();
+  await pool.query("insert into tickets(token,userid,version) values($1,1,1)", [
+    token,
+  ]);
+  const factory = jest.spyOn(pg, "Pool").mockImplementation(() => pool);
   const invoke = (routeKey: string, channel: string) =>
     handler({
       requestContext: { routeKey, connectionId: "abc" },
-      queryStringParameters: { ticket: randomUUID(), channel },
+      queryStringParameters: { ticket: token, channel },
     });
   expect((await invoke("$connect", "orders")).statusCode).toBe(200);
   expect((await invoke("$connect", "unknown")).statusCode).toBe(403);
   expect((await invoke("$disconnect", "")).statusCode).toBe(200);
   expect((await invoke("$default", "")).statusCode).toBe(400);
+  factory.mockRestore();
 });
 test("push acknowledges revisions, removes stale sockets and retries other failures", async () => {
   const client = {
@@ -29,19 +34,18 @@ test("push acknowledges revisions, removes stale sockets and retries other failu
       .mockRejectedValueOnce(Object.assign(Error(), { name: "GoneException" }))
       .mockRejectedValueOnce(Error()),
   };
-  const db = {
-    query: jest.fn().mockResolvedValue({
-      rows: [{ connection: "abc", revision: 3, channel: "orders" }],
-    }),
-  };
+  const subscribe = () =>
+    pool.query(
+      "insert into sockets(connection,userid,version,channel,expires) values('abc',1,1,'orders',now()+interval '3 minutes')",
+    );
+  await subscribe();
   await broadcast(db, client);
-  expect(db.query).toHaveBeenLastCalledWith(expect.stringMatching(/^update/), [
-    "abc",
-    3,
-  ]);
+  expect(
+    (await pool.query("select delivered from sockets")).rows[0].delivered,
+  ).toBe("1");
+  await pool.query("update sockets set revision=2");
   await broadcast(db, client);
-  expect(db.query).toHaveBeenLastCalledWith(expect.stringMatching(/^delete/), [
-    "abc",
-  ]);
+  expect((await pool.query("select * from sockets")).rowCount).toBe(0);
+  await subscribe();
   await expect(broadcast(db, client)).rejects.toThrow();
 });
