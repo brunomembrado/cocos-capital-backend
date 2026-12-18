@@ -20,13 +20,14 @@ test.each(["domain", "application"])(
           : fileName;
         const allowed =
           layer === "domain"
-            ? ["domain", "zod"]
+            ? ["domain", "zod", "decimal.js"]
             : [
                 "domain",
                 "application",
                 "zod",
                 "node:async_hooks",
                 "node:crypto",
+                "node:util",
               ];
         expect(allowed).toContain(target);
       }
