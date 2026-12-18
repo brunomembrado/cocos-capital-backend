@@ -1,0 +1,16 @@
+services:
+  read:
+    ports: !reset []
+  preview:
+    image: node:24-bookworm-slim
+    user: node
+    command: ["node", "/preview/server.mjs"]
+    depends_on:
+      read: {condition: service_started}
+    ports: ["127.0.0.1:13400:3400"]
+    volumes:
+      - ./demo:/preview:ro
+      - ./docs:/docs:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

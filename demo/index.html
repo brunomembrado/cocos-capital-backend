@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Cocos Capital · API Explorer</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css"
+    />
+    <style>
+      body {
+        margin: 0;
+        background: #f8fafc;
+        color: #17233a;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      header {
+        background: #101e36;
+        color: #f0f5ff;
+        padding: 32px max(22px, calc((100% - 1120px) / 2));
+      }
+      h1 {
+        margin: 0 0 8px;
+        letter-spacing: -0.035em;
+        font-size: clamp(28px, 5vw, 44px);
+      }
+      p {
+        margin: 0 0 16px;
+        line-height: 1.5;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      nav a {
+        color: #e4efff;
+        border: 1px solid #647eaa;
+        border-radius: 6px;
+        padding: 6px 10px;
+      }
+      nav a:hover {
+        background: #223c60;
+      }
+      .swagger-ui .topbar {
+        background: #172b49;
+      }
+      .swagger-ui .topbar-wrapper > a {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Cocos Capital API Explorer</h1>
+      <p>
+        Try the portfolio, instrument search and historical quotes against the
+        live read-only preview.
+      </p>
+      <nav aria-label="Explore">
+        <a href="/api/v1/portfolio">Portfolio JSON</a>
+        <a href="/api/v1/instruments?q=PAMP">Find PAMP</a>
+        <a href="/api/v1/quotes/PAMP">PAMP quote</a>
+        <a href="https://github.com/brunomembrado/cocos-capital-backend"
+          >Source and full API docs</a
+        >
+      </nav>
+    </header>
+    <main id="swagger-ui"></main>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-standalone-preset.js"></script>
+    <script>
+      SwaggerUIBundle({
+        dom_id: "#swagger-ui",
+        urls: [
+          { name: "V1", url: "/openapi-v1.json" },
+          { name: "V2", url: "/openapi-v2.json" },
+        ],
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: "StandaloneLayout",
+        validatorUrl: null,
+      });
+    </script>
+  </body>
+</html>
