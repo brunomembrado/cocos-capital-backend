@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: cocos-capital-sandbox
+    runtime: docker
+    plan: free
+    dockerfilePath: ./demo/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: DEMO_WRITE_KEY
+        generateValue: true

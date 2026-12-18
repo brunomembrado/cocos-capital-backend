@@ -4,7 +4,7 @@
 
 **[Live API explorer](https://supplemental-meeting-lowest-gonna.trycloudflare.com)** · [Portfolio JSON](https://supplemental-meeting-lowest-gonna.trycloudflare.com/api/v1/portfolio)
 
-Temporary read-only preview with an isolated sample portfolio and historical quotes. Run the Docker setup below to submit and cancel simulated orders.
+Temporary read-only preview with an isolated sample portfolio and historical quotes. The [hosted sandbox](docs/hosted-sandbox.md) supports simulated orders and cancellations with a demo key.
 
 Solución al [challenge de Cocos](https://github.com/cocos-capital/cocos-challenge/blob/main/backend-challenge.md). V1 reproduce la consigna. V2 permite ver cómo se reserva el dinero y cómo cambia la tenencia cuando una orden se ejecuta en partes. Todas las operaciones son simuladas.
 

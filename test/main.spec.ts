@@ -50,7 +50,7 @@ test("compose independent services", async () => {
   await main({ ROLE: "read", MODE: "local" });
   mockClient.on.mock.calls[0][1]({ payload: "1:1" });
   await expect(identity.mock.calls.at(-1)[2]("bad")).rejects.toThrow();
-  await main({ ROLE: "trading" });
+  await main({ ROLE: "trading", API_PORT: "3302", API_BIND: "127.0.0.1" });
   await main({
     ROLE: "read",
     ISSUER: "https://issuer",
@@ -88,6 +88,7 @@ test("compose independent services", async () => {
   ]);
   logs.mockRestore();
   expect(relay).toHaveBeenCalledTimes(1);
+  expect(mockListen).toHaveBeenCalledWith(3302, "127.0.0.1");
   expect(mockListen).toHaveBeenCalledWith(3000, "0.0.0.0");
 });
 jest.mock("../src/adapters/socket", () => ({ broadcast: jest.fn() }));

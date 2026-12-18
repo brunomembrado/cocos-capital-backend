@@ -144,6 +144,6 @@ export async function main(env: NodeJS.ProcessEnv) {
       reads,
     );
   }
-  await app.listen(3000, "0.0.0.0");
+  await app.listen(Number(env.API_PORT ?? 3000), env.API_BIND ?? "0.0.0.0");
 }
 void main(process.env);
