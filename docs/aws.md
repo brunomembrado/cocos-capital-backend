@@ -94,7 +94,7 @@ Con el simulador habilitado, ECS ejecuta el mercado simulado como segundo conten
 
 ### Actualización única desde las migraciones 01 a 08
 
-En instalaciones nuevas se crea el esquema directamente. Para actualizar una base anterior con `08.sql` aplicada, programar mantenimiento antes del primer despliegue. Detener el tráfico y todos los procesos anteriores, guardar una copia recuperable y ejecutar la tarea de migración de la nueva imagen. [La actualización](../db/upgrade.sql) retira las rutinas anteriores. Verificar que la vista `discrepancies` esté vacía antes de habilitar las nuevas tareas y reabrir el tráfico. Si falla la validación tras el commit, restaurar la copia antes de arrancar la imagen anterior. Este cambio requiere coordinación manual porque las dos imágenes son incompatibles con el mismo esquema.
+En instalaciones nuevas se crea el esquema directamente. Para actualizar una base anterior con `08.sql` aplicada, programar mantenimiento antes del primer despliegue. Detener el tráfico y todos los procesos anteriores, guardar una copia recuperable y ejecutar la tarea de migración de la nueva imagen. [La actualización](../db/migrations/0001_trading_baseline/legacy-upgrade.sql) retira las rutinas anteriores. Verificar que la vista `discrepancies` esté vacía antes de habilitar las nuevas tareas y reabrir el tráfico. Si falla la validación tras el commit, restaurar la copia antes de arrancar la imagen anterior. Este cambio requiere coordinación manual porque las dos imágenes son incompatibles con el mismo esquema.
 
 ## Activación de CI/CD
 

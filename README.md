@@ -6,6 +6,8 @@ Solución al [challenge de Cocos](https://github.com/cocos-capital/cocos-challen
 
 [OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Diseño y decisiones](docs/design.md) · [Operación en AWS](docs/aws.md)
 
+[Migraciones versionadas](docs/migrations.md) · [Saga de ejecución V2](docs/saga.md) · [Ledger y saldos](docs/ledger.md)
+
 Para seguir una orden, empezá por [PlaceOrder](src/application/place-order.ts). Las reglas financieras están en [dominio](src/domain) y las transacciones de Drizzle en [PostgreSQL](src/adapters/postgres). Si tenés un volumen de la versión anterior, revisá [la migración](docs/aws.md#actualización-única-desde-las-migraciones-01-a-08) antes de actualizar.
 
 ## Los tres endpoints del challenge

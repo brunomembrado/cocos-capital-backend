@@ -1,7 +1,16 @@
-import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { importHistory } from "../src/adapters/postgres/import-history";
+
+export async function migrate(pool: Pool) {
+  const client = await pool.connect();
+  try {
+    const { migrateDatabase } = require("../db/migrations/runner.cjs");
+    await migrateDatabase(client, { seed: "demo", importHistory });
+  } finally {
+    client.release();
+  }
+}
 
 // Each suite owns a different database in the disposable test container.
 export function database(name: string) {
@@ -20,17 +29,7 @@ export function database(name: string) {
     } finally {
       await admin.end();
     }
-    for (const file of [
-      "00",
-      "schema/catalog",
-      "schema/accounting",
-      "schema/subscriptions",
-      "schema/integrity",
-      "schema/venue",
-    ]) {
-      await pool.query(readFileSync("db/" + file + ".sql", "utf8"));
-    }
-    await db.transaction(importHistory);
+    await migrate(pool);
   });
   afterAll(() => pool.end());
   return { db, pool };

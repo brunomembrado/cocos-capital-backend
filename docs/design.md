@@ -61,7 +61,7 @@ sequenceDiagram
 
 ## ¿Cómo se reconstruye el patrimonio?
 
-Cada fila de `ledger` expresa una transferencia con su contrapartida generada de signo opuesto. Una compra de diez PAMP a $925,85 crea un movimiento de −$9.258,50 en ARS y otro de +10 en PAMP, cada uno con su contrapartida. La clave primaria es ejecución y activo. `fills` y `ledger` impiden modificaciones o borrados por fila. `balances` se actualiza dentro de la misma transacción. `discrepancies` compara las cantidades materializadas contra la suma histórica.
+El patrimonio se consulta sobre saldos materializados que se actualizan en la misma transacción que el ledger. La auditoría reconstruye cantidades a partir de los movimientos. [Modelo del ledger y motivos de diseño](ledger.md).
 
 Las reservas pendientes reducen el disponible. El patrimonio suma todo el efectivo y el valor de mercado de las posiciones. Si falta una cotización necesaria el total queda en null. El rendimiento abierto compara cierre y costo promedio ponderado. Una venta parcial conserva el costo unitario. La variación diaria compara cierre y cierre anterior.
 
@@ -81,25 +81,7 @@ El [SQL original](https://github.com/cocos-capital/cocos-challenge/blob/main/dat
 
 V1 ejecuta MARKET en la misma transacción. Una LIMIT permanece abierta hasta cancelarla. V2 utiliza saldos aislados y una saga con un mercado simulado que corre en otro proceso. Una orden elegible se ejecuta en dos partes salvo que sea de una sola unidad. El simulador limita el precio de compra al reservado. Si la cotización sube por encima, espera. V2 no replica un libro de ofertas ni condiciones reales de liquidez.
 
-### Saga de ejecución V2
-
-```mermaid
-sequenceDiagram
-  participant T as Trading API
-  participant P as PostgreSQL
-  participant W as Worker V2
-  participant V as Mercado simulado HTTP
-  T->>P: Guardar orden, reserva, recibo y outbox
-  W->>P: Persistir comando y clave de idempotencia
-  W->>V: Solicitar ejecución con la clave
-  V-->>W: Devuelve un fill parcial, cancelación o sin ejecución
-  W->>P: Registrar reporte y retirar comando en una transacción
-  W->>P: Conciliar reporte, saldos, ledger y outbox
-```
-
-La llamada HTTP se hace después del commit del comando. PostgreSQL conserva la clave, la orden y la cotización enviada para que un timeout o reinicio permita repetir la misma solicitud. El worker mantiene como máximo un comando en vuelo por orden. El mercado simulado devuelve el mismo resultado para ese comando aunque el proceso se reinicie. Una integración con un mercado real tendría que respetar ese contrato de idempotencia y resolver resultados inciertos antes de liberar fondos.
-
-Si se pide cancelar durante una llamada, se registra `CANCEL_PENDING`. El worker concilia cualquier ejecución en vuelo antes de solicitar la cancelación del remanente. Solo la confirmación externa libera lo pendiente. Si el servicio queda inaccesible, la reserva sigue viva y el worker reintenta. El operador puede inspeccionar las órdenes pendientes en `venue_commands`.
+La saga persiste un comando antes de llamar al mercado HTTP y reintenta con la misma clave si la respuesta se pierde. [Flujo de la saga, fallos y compensación](saga.md).
 
 El consumidor aplica el reporte contra la reserva pendiente. Una cancelación concurrente conserva las ejecuciones que llegaron antes de la confirmación y libera únicamente el remanente. Después de 30 segundos en PENDING sin respuesta, la auditoría puede marcar IN_DOUBT. Se retienen los fondos hasta que exista evidencia. Un reporte tardío sigue siendo procesable. Si no llega, el caso requiere revisión de la fuente.
 
