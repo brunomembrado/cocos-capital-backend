@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1030" viewBox="0 0 1080 1030" font-family="Arial, Helvetica, sans-serif"><title>AWS  /  Arquitectura de referencia</title>
+<rect x="0" y="0" width="1080" height="1030" rx="20" fill="#eff4fa" stroke="none"/>
+<rect x="0" y="0" width="1080" height="74" rx="20" fill="#16304c" stroke="none"/>
+<rect x="0" y="40" width="1080" height="34" rx="0" fill="#16304c" stroke="none"/>
+<text x="26" y="47" fill="white" font-size="28" font-weight="700">AWS  /  Arquitectura de referencia</text>
+<text x="792" y="45" fill="#89e8d5" font-size="17" font-weight="700">02    TERRAFORM · US-EAST-1</text>
+<text x="24" y="107" fill="#16304c" font-size="17" font-weight="700">ACCESO  /  HTTPS</text>
+<rect x="24" y="121" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="40" y="138" width="6" height="21" rx="3" fill="#16304c" stroke="none"/>
+<text x="56" y="156" fill="#16304c" font-size="22" font-weight="700">Cliente web</text>
+<text x="40" y="185" fill="#16304c" font-size="19" font-weight="400">Google vía Cognito</text>
+<text x="40" y="210" fill="#16304c" font-size="19" font-weight="400">OAuth 2.0 · PKCE</text>
+<rect x="389" y="121" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="405" y="138" width="6" height="21" rx="3" fill="#16304c" stroke="none"/>
+<text x="421" y="156" fill="#16304c" font-size="22" font-weight="700">API Gateway REST</text>
+<text x="405" y="185" fill="#16304c" font-size="19" font-weight="400">Valida el token JWT</text>
+<text x="405" y="210" fill="#16304c" font-size="19" font-weight="400">Propaga X-Request-Id</text>
+<path d="M327 176 L387 176" stroke="#16304c" stroke-width="2.5"/>
+<path d="M387 176 l-10 -6 l0 12 Z" fill="#16304c"/>
+<rect x="754" y="121" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="770" y="138" width="6" height="21" rx="3" fill="#16304c" stroke="none"/>
+<text x="786" y="156" fill="#16304c" font-size="22" font-weight="700">ALB interno</text>
+<text x="770" y="185" fill="#16304c" font-size="19" font-weight="400">Entrada por VPC Link</text>
+<text x="770" y="210" fill="#16304c" font-size="19" font-weight="400">Rutas REST V1 y V2</text>
+<path d="M692 176 L752 176" stroke="#16304c" stroke-width="2.5"/>
+<path d="M752 176 l-10 -6 l0 12 Z" fill="#16304c"/>
+<text x="610" y="278" fill="#16304c" font-size="17" font-weight="700">VPC  /  SUBREDES PRIVADAS · ECS FARGATE</text>
+<rect x="24" y="289" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="40" y="306" width="6" height="21" rx="3" fill="#1962be" stroke="none"/>
+<text x="56" y="324" fill="#1962be" font-size="22" font-weight="700">Read API</text>
+<text x="40" y="353" fill="#16304c" font-size="19" font-weight="400">Consultas y tickets WS</text>
+<text x="40" y="378" fill="#16304c" font-size="19" font-weight="400">Escala por demanda</text>
+<rect x="389" y="289" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="405" y="306" width="6" height="21" rx="3" fill="#007564" stroke="none"/>
+<text x="421" y="324" fill="#007564" font-size="22" font-weight="700">Trading API</text>
+<text x="405" y="353" fill="#16304c" font-size="19" font-weight="400">Órdenes y cancelaciones</text>
+<text x="405" y="378" fill="#16304c" font-size="19" font-weight="400">Idempotencia por cuenta</text>
+<rect x="754" y="289" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="770" y="306" width="6" height="21" rx="3" fill="#a04811" stroke="none"/>
+<text x="786" y="324" fill="#a04811" font-size="22" font-weight="700">Market · solo dev</text>
+<text x="770" y="353" fill="#16304c" font-size="19" font-weight="400">Importa desde Data912</text>
+<text x="770" y="378" fill="#16304c" font-size="19" font-weight="400">Actualiza precios y caché</text>
+<path d="M810 233 V249 H175 V279 M540 249 V279" fill="none" stroke="#16304c" stroke-width="2.5"/>
+<path d="M175 277 L175 287" stroke="#16304c" stroke-width="2.5"/>
+<path d="M175 287 l6 -10 l-12 0 Z" fill="#16304c"/>
+<path d="M540 277 L540 287" stroke="#16304c" stroke-width="2.5"/>
+<path d="M540 287 l6 -10 l-12 0 Z" fill="#16304c"/>
+<rect x="24" y="450" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="40" y="467" width="6" height="21" rx="3" fill="#1962be" stroke="none"/>
+<text x="56" y="485" fill="#1962be" font-size="22" font-weight="700">Valkey + lector Aurora</text>
+<text x="40" y="514" fill="#16304c" font-size="19" font-weight="400">Catálogo y cotizaciones</text>
+<text x="40" y="539" fill="#16304c" font-size="19" font-weight="400">Réplica en producción</text>
+<rect x="389" y="450" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="405" y="467" width="6" height="21" rx="3" fill="#007564" stroke="none"/>
+<text x="421" y="485" fill="#007564" font-size="22" font-weight="700">Aurora PostgreSQL</text>
+<text x="405" y="514" fill="#16304c" font-size="19" font-weight="400">Primario · órdenes, saldos</text>
+<text x="405" y="539" fill="#16304c" font-size="19" font-weight="400">ledger, fills y outbox</text>
+<rect x="754" y="450" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="770" y="467" width="6" height="21" rx="3" fill="#a04811" stroke="none"/>
+<text x="786" y="485" fill="#a04811" font-size="22" font-weight="700">Acceso a datos</text>
+<text x="770" y="514" fill="#16304c" font-size="19" font-weight="400">Roles por servicio</text>
+<text x="770" y="539" fill="#16304c" font-size="19" font-weight="400">Secrets Manager · TLS</text>
+<path d="M175 402 L175 448" stroke="#1962be" stroke-width="2.5"/>
+<path d="M175 448 l6 -10 l-12 0 Z" fill="#1962be"/>
+<path d="M540 402 L540 448" stroke="#007564" stroke-width="2.5"/>
+<path d="M540 448 l6 -10 l-12 0 Z" fill="#007564"/>
+<path d="M281 402 L427 448" stroke="#1962be" stroke-width="2.5"/>
+<path d="M427 448 l-4 -16 l-12 12 Z" fill="#1962be"/>
+<path d="M799 402 L653 448" stroke="#a04811" stroke-width="2.5"/>
+<path d="M653 448 l16 -4 l-12 -12 Z" fill="#a04811"/>
+<path d="M752 507 L693 507" stroke="#a04811" stroke-width="2.5"/>
+<path d="M693 507 l10 6 l0 -12 Z" fill="#a04811"/>
+<text x="24" y="602" fill="#6942ba" font-size="17" font-weight="700">SAGA V2  /  SIMULACIÓN OPCIONAL</text>
+<rect x="24" y="616" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="40" y="633" width="6" height="21" rx="3" fill="#6942ba" stroke="none"/>
+<text x="56" y="651" fill="#6942ba" font-size="22" font-weight="700">Mercado HTTP</text>
+<text x="40" y="680" fill="#16304c" font-size="19" font-weight="400">Recibe comandos</text>
+<text x="40" y="705" fill="#16304c" font-size="19" font-weight="400">Devuelve fills parciales</text>
+<rect x="389" y="616" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="405" y="633" width="6" height="21" rx="3" fill="#6942ba" stroke="none"/>
+<text x="421" y="651" fill="#6942ba" font-size="22" font-weight="700">Simulador</text>
+<text x="405" y="680" fill="#16304c" font-size="19" font-weight="400">Persiste cada comando</text>
+<text x="405" y="705" fill="#16304c" font-size="19" font-weight="400">y reporte en Aurora</text>
+<path d="M327 671 L387 671" stroke="#6942ba" stroke-width="2.5"/>
+<path d="M387 671 l-10 -6 l0 12 Z" fill="#6942ba"/>
+<rect x="754" y="616" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="770" y="633" width="6" height="21" rx="3" fill="#6942ba" stroke="none"/>
+<text x="786" y="651" fill="#6942ba" font-size="22" font-weight="700">Execution</text>
+<text x="770" y="680" fill="#16304c" font-size="19" font-weight="400">Concilia los reportes</text>
+<text x="770" y="705" fill="#16304c" font-size="19" font-weight="400">y contabiliza cada fill</text>
+<path d="M387 697 L328 697" stroke="#6942ba" stroke-width="2.5"/>
+<path d="M328 697 l10 6 l0 -12 Z" fill="#6942ba"/>
+<path d="M540 614 L540 564" stroke="#6942ba" stroke-width="2.5"/>
+<path d="M540 564 l-6 10 l12 0 Z" fill="#6942ba"/>
+<path d="M540 614 l6 -10 l-12 0 Z" fill="#6942ba"/>
+<path d="M851 614 L671 564" stroke="#6942ba" stroke-width="2.5"/>
+<path d="M671 564 l4 16 l12 -12 Z" fill="#6942ba"/>
+<path d="M851 614 l-4 -16 l-12 12 Z" fill="#6942ba"/>
+<text x="24" y="768" fill="#1962be" font-size="17" font-weight="700">EVENTOS  /  ENTREGA POR CUENTA</text>
+<rect x="24" y="782" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="40" y="799" width="6" height="21" rx="3" fill="#1962be" stroke="none"/>
+<text x="56" y="817" fill="#1962be" font-size="22" font-weight="700">Outbox → SQS FIFO</text>
+<text x="40" y="846" fill="#16304c" font-size="19" font-weight="400">Execution publica y lee</text>
+<text x="40" y="871" fill="#16304c" font-size="19" font-weight="400">Reintentos y DLQ</text>
+<rect x="389" y="782" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="405" y="799" width="6" height="21" rx="3" fill="#1962be" stroke="none"/>
+<text x="421" y="817" fill="#1962be" font-size="22" font-weight="700">Execution</text>
+<text x="405" y="846" fill="#16304c" font-size="19" font-weight="400">Lee el estado confirmado</text>
+<text x="405" y="871" fill="#16304c" font-size="19" font-weight="400">Envía instantáneas</text>
+<path d="M327 837 L387 837" stroke="#1962be" stroke-width="2.5"/>
+<path d="M387 837 l-10 -6 l0 12 Z" fill="#1962be"/>
+<rect x="754" y="782" width="302" height="112" rx="12" fill="white" stroke="#c9d6e5"/>
+<rect x="770" y="799" width="6" height="21" rx="3" fill="#1962be" stroke="none"/>
+<text x="786" y="817" fill="#1962be" font-size="22" font-weight="700">API Gateway WS</text>
+<text x="770" y="846" fill="#16304c" font-size="19" font-weight="400">Lambda valida el ticket</text>
+<text x="770" y="871" fill="#16304c" font-size="19" font-weight="400">Canales por cliente</text>
+<path d="M692 837 L752 837" stroke="#1962be" stroke-width="2.5"/>
+<path d="M752 837 l-10 -6 l0 12 Z" fill="#1962be"/>
+<rect x="24" y="921" width="1032" height="87" rx="12" fill="#16304c" stroke="none"/>
+<text x="44" y="955" fill="#89e8d5" font-size="19" font-weight="700">Operación</text>
+<text x="190" y="955" fill="white" font-size="19" font-weight="400">CloudWatch · logs, métricas y alarmas    /    Client VPN · administración de Aurora</text>
+<text x="44" y="987" fill="#89e8d5" font-size="19" font-weight="700">Entrega</text>
+<text x="190" y="987" fill="white" font-size="19" font-weight="400">GitHub Actions → OIDC → ECR → migraciones → ECS · APIs blue/green y rollback</text>
+</svg>

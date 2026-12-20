@@ -8,7 +8,7 @@ Consultá la cartera y las cotizaciones históricas en Swagger. Para [crear y ca
 
 Solución al [challenge de Cocos](https://github.com/cocos-capital/cocos-challenge/blob/main/backend-challenge.md). V1 reproduce la consigna. V2 permite ver cómo se reserva el dinero y cómo cambia la tenencia cuando una orden se ejecuta en partes. Todas las operaciones son simuladas.
 
-[OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Diseño y decisiones](docs/design.md) · [Operación en AWS](docs/aws.md)
+[OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Mapa del sistema](#arquitectura) · [Diseño y decisiones](docs/design.md) · [Operación en AWS](docs/aws.md)
 
 [Migraciones versionadas](docs/migrations.md) · [Saga de ejecución V2](docs/saga.md) · [Ledger y saldos](docs/ledger.md)
 
@@ -65,6 +65,30 @@ La primera compra adquiere 10 acciones al cierre de $925,85. La segunda empieza 
 | Ticket de WebSocket                     | `POST /tickets`                       | 3301         |
 
 Enviar `size` entero positivo o `amount` en pesos. Indicar `price` únicamente en LIMIT. Usar cadenas decimales para importes. Cada alta y cancelación requiere una clave de idempotencia nueva. Reintentar con la misma clave y cuerpo devuelve la respuesta original, aun si la orden ya cambió de estado. Consultar el estado actual por GET. Una reutilización incompatible devuelve 409. Los rechazos de negocio se guardan como órdenes `REJECTED` con su motivo y responden 201. Una solicitud mal formada devuelve 400.
+
+## Arquitectura
+
+### Demo pública y entorno local
+
+[Swagger](https://cocos-capital-sandbox.onrender.com/) entra por un [proxy HTTP](demo/server.mjs) que separa las consultas públicas de las órdenes protegidas con `X-Demo-Key`. En Render, [un contenedor](demo/start.sh) ejecuta todos los procesos y usa cierres históricos.
+
+[![Render. El proxy deriva consultas a Read y órdenes a Trading. Ambos usan PostgreSQL. Read también usa Redis. El simulador se comunica por HTTP con el mercado y Execution concilia los reportes.](docs/sandbox.svg)](docs/sandbox.svg)
+
+En [Docker Compose](compose.yaml) cada servicio corre en su propio contenedor. El cliente entra directamente a Read (`3301`) y Trading (`3302`). El perfil `sim` agrega el mercado simulado y el perfil `live` activa Data912. Los [WebSockets](#websockets-y-precios) se prueban en local o en AWS.
+
+### AWS · diseño en Terraform
+
+La [infraestructura de AWS](infra) está definida en código y **no está desplegada**. El diagrama muestra los recorridos de una solicitud, una ejecución parcial y una actualización por WebSocket. Las dos apariciones de `Execution` representan el mismo servicio.
+
+[![AWS. API Gateway y el balanceador interno dirigen el tráfico a las APIs de ECS. Aurora conserva el estado financiero. Execution procesa los reportes y publica actualizaciones por WebSocket.](docs/architecture.svg)](docs/architecture.svg)
+
+| Recorrido | Decisión de diseño |
+| --- | --- |
+| [Leer](src/application/reads.ts) | Las búsquedas tienen un TTL base de 60 s y las cotizaciones de 5 s. El catálogo puede usar una réplica. La cartera y las órdenes se leen del primario. |
+| [Operar](src/application/place-order.ts) | Trading bloquea la cuenta y valida el disponible dentro de una transacción de Drizzle. En V1, MARKET liquida al último precio persistido y LIMIT queda en `NEW` con una reserva. |
+| [Conciliar V2](docs/saga.md) | El simulador persiste el comando antes de llamar al mercado por HTTP. Execution toma el reporte de PostgreSQL y registra cada fill, sus [asientos](docs/ledger.md) y el evento en una transacción. |
+| [Notificar](docs/design.md) | El outbox conserva eventos hasta su publicación en SQS FIFO. Execution también busca reportes pendientes en PostgreSQL. Ese barrido funciona en local y en Render sin SQS. |
+| [Desplegar](docs/aws.md) | Con los roles de AWS configurados, GitHub Actions valida el código y Terraform, publica la imagen en ECR y ejecuta las migraciones. Las APIs usan blue/green. Los logs correlacionan solicitudes y eventos por ID. |
 
 ## WebSockets y precios
 
