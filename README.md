@@ -2,9 +2,9 @@
 
 [![quality](https://github.com/brunomembrado/cocos-capital-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/brunomembrado/cocos-capital-backend/actions/workflows/ci.yml)
 
-**[Live API explorer](https://supplemental-meeting-lowest-gonna.trycloudflare.com)** · [Portfolio JSON](https://supplemental-meeting-lowest-gonna.trycloudflare.com/api/v1/portfolio)
+**[Live API explorer](https://cocos-capital-sandbox.onrender.com)** · [Portfolio JSON](https://cocos-capital-sandbox.onrender.com/api/v1/portfolio)
 
-Temporary read-only preview with an isolated sample portfolio and historical quotes. The [hosted sandbox](docs/hosted-sandbox.md) supports simulated orders and cancellations with a demo key.
+Consultá la cartera y las cotizaciones históricas en Swagger. Para [crear y cancelar órdenes simuladas](docs/hosted-sandbox.md), ingresá la clave de demo en **Authorize**. Render Free puede demorar en arrancar tras un período de inactividad. La cartera de prueba es compartida y se reinicia al reemplazar la instancia.
 
 Solución al [challenge de Cocos](https://github.com/cocos-capital/cocos-challenge/blob/main/backend-challenge.md). V1 reproduce la consigna. V2 permite ver cómo se reserva el dinero y cómo cambia la tenencia cuando una orden se ejecuta en partes. Todas las operaciones son simuladas.
 
