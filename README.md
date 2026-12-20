@@ -80,11 +80,21 @@ En [Docker Compose](compose.yaml) cada servicio corre en su propio contenedor. E
 
 ### AWS · diseño en Terraform
 
-La [infraestructura de AWS](infra) está definida en código y **no está desplegada**. El diagrama muestra los recorridos de una solicitud, una ejecución parcial y una actualización por WebSocket. Las dos apariciones de `Execution` representan el mismo servicio.
+La [infraestructura de AWS](infra) está definida en Terraform y **no está desplegada**. El [diagrama editable en draw.io](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio) tiene dos páginas y usa los [íconos oficiales de AWS](https://aws.amazon.com/architecture/icons/).
 
-[![AWS. API Gateway y el balanceador interno dirigen el tráfico a las APIs de ECS. Aurora conserva el estado financiero. Execution procesa los reportes y publica actualizaciones por WebSocket.](docs/architecture.png)](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio)
+#### 1 · Topología de red
 
-[Abrir en draw.io](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio) · [Archivo editable](docs/architecture.drawio)
+[![VPC de producción en dos zonas. API Gateway usa VPC Link para acceder al ALB de las subredes privadas. Las tareas de Fargate acceden a Aurora y Valkey. Cada subred privada sale a Internet por el NAT de su zona.](docs/architecture.png)](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio)
+
+Cada entorno tiene su propia [VPC](infra/network.tf). Las dos columnas muestran las subredes que comparten el mismo ALB, clúster ECS, clúster Aurora y caché. La ubicación de las tareas y del escritor de Aurora puede cambiar. En dev ambas zonas usan el NAT de la primera y Aurora tiene una sola instancia. El acceso administrativo por Client VPN se limita al puerto 5432 de PostgreSQL.
+
+#### 2 · Comunicación entre servicios
+
+[![Rutas HTTP de lectura y órdenes, saga V2, conexiones WebSocket, entrega mediante SQS y despliegue desde GitHub Actions.](docs/aws-flows.png)](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio)
+
+[Abrir las dos páginas en draw.io](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio) · [Archivo editable](docs/architecture.drawio) · [Reglas del ALB y tareas ECS](infra/services.tf) · [WebSocket y Lambda](infra/websocket.tf)
+
+Los componentes repetidos representan el mismo servicio en distintos recorridos. Las flechas indican llamadas o transferencias de datos. Las conexiones con dos puntas indican intercambio en ambos sentidos.
 
 | Recorrido | Decisión de diseño |
 | --- | --- |
