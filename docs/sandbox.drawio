@@ -1,0 +1,62 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="Render Free   /   Un contenedor · API V1 y V2" id="cocos">
+    <mxGraphModel pageWidth="1160" pageHeight="550" background="#FFFFFF" grid="1" page="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" vertex="1" value="Render Free   /   Un contenedor · API V1 y V2" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=15;strokeColor=none;fillColor=#173452;fontColor=#FFFFFF;fontSize=25;fontStyle=1;">
+          <mxGeometry as="geometry" x="20" y="0" width="1120" height="60" />
+        </mxCell>
+        <mxCell id="proxy" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#173452&quot;&gt;Swagger UI · Proxy HTTP&lt;/b&gt;&lt;br/&gt;GET público&lt;br/&gt;POST con X-Demo-Key" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#173452;fillColor=#EFF3F8;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="20" y="168" width="340" height="104" />
+        </mxCell>
+        <mxCell id="read" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#165AB4&quot;&gt;Read API&lt;/b&gt;&lt;br/&gt;Cartera, activos y precios" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#165AB4;fillColor=#EAF3FF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="98" width="340" height="104" />
+        </mxCell>
+        <mxCell id="trade" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#006B57&quot;&gt;Trading API&lt;/b&gt;&lt;br/&gt;Alta y cancelación de órdenes" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#006B57;fillColor=#E1F7F0;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="248" width="340" height="104" />
+        </mxCell>
+        <mxCell id="redis" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#165AB4&quot;&gt;Redis&lt;/b&gt;&lt;br/&gt;Búsquedas y cotizaciones" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#165AB4;fillColor=#EAF3FF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="98" width="340" height="104" />
+        </mxCell>
+        <mxCell id="pg" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#006B57&quot;&gt;PostgreSQL 17&lt;/b&gt;&lt;br/&gt;Datos de prueba efímeros" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#006B57;fillColor=#E1F7F0;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="248" width="340" height="104" />
+        </mxCell>
+        <mxCell id="venue" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#6434AB&quot;&gt;Mercado simulado&lt;/b&gt;&lt;br/&gt;Responde por HTTP" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#6434AB;fillColor=#F3EDFF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="20" y="400" width="340" height="104" />
+        </mxCell>
+        <mxCell id="sim" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#6434AB&quot;&gt;Simulador V2&lt;/b&gt;&lt;br/&gt;Guarda comandos y reportes" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#6434AB;fillColor=#F3EDFF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="400" width="340" height="104" />
+        </mxCell>
+        <mxCell id="exec" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#6434AB&quot;&gt;Execution&lt;/b&gt;&lt;br/&gt;Concilia fills y ledger" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#6434AB;fillColor=#F3EDFF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="400" width="340" height="104" />
+        </mxCell>
+        <mxCell id="proxy-read" parent="1" edge="1" source="proxy" target="read" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#165AB4;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.2;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="proxy-trade" parent="1" edge="1" source="proxy" target="trade" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#006B57;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.8;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="read-redis" parent="1" edge="1" source="read" target="redis" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#165AB4;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="read-pg" parent="1" edge="1" source="read" target="pg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#165AB4;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.85;exitY=1;entryX=.15;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="trade-pg" parent="1" edge="1" source="trade" target="pg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#006B57;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="venue-sim" parent="1" edge="1" source="venue" target="sim" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6434AB;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="sim-pg" parent="1" edge="1" source="sim" target="pg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6434AB;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.85;exitY=0;entryX=.15;entryY=1;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="pg-exec" parent="1" edge="1" source="pg" target="exec" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6434AB;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.5;exitY=1;entryX=.5;entryY=0;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

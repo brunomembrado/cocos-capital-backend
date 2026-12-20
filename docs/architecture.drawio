@@ -1,0 +1,110 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="AWS   /   Infraestructura definida en Terraform · us-east-1" id="cocos">
+    <mxGraphModel pageWidth="1160" pageHeight="1120" background="#FFFFFF" grid="1" page="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" vertex="1" value="AWS   /   Infraestructura definida en Terraform · us-east-1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=15;strokeColor=none;fillColor=#173452;fontColor=#FFFFFF;fontSize=25;fontStyle=1;">
+          <mxGeometry as="geometry" x="20" y="0" width="1120" height="60" />
+        </mxCell>
+        <mxCell id="web" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#173452&quot;&gt;Cliente web&lt;/b&gt;&lt;br/&gt;Google vía Cognito&lt;br/&gt;OAuth 2.0 · PKCE" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#173452;fillColor=#EFF3F8;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="20" y="90" width="340" height="104" />
+        </mxCell>
+        <mxCell id="rest" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#173452&quot;&gt;API Gateway REST&lt;/b&gt;&lt;br/&gt;Valida el JWT&lt;br/&gt;Propaga X-Request-Id" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#173452;fillColor=#EFF3F8;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="90" width="340" height="104" />
+        </mxCell>
+        <mxCell id="alb" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#173452&quot;&gt;ALB interno&lt;/b&gt;&lt;br/&gt;VPC Link · rutas V1 y V2" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#173452;fillColor=#EFF3F8;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="90" width="340" height="104" />
+        </mxCell>
+        <mxCell id="read" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#165AB4&quot;&gt;Read API&lt;/b&gt;&lt;br/&gt;Consultas y tickets WebSocket&lt;br/&gt;ECS Fargate" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#165AB4;fillColor=#EAF3FF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="20" y="258" width="340" height="104" />
+        </mxCell>
+        <mxCell id="trade" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#006B57&quot;&gt;Trading API&lt;/b&gt;&lt;br/&gt;Idempotencia por cuenta&lt;br/&gt;ECS Fargate" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#006B57;fillColor=#E1F7F0;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="258" width="340" height="104" />
+        </mxCell>
+        <mxCell id="market" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#9D460F&quot;&gt;Market · solo dev&lt;/b&gt;&lt;br/&gt;Data912 → precios y caché&lt;br/&gt;ECS Fargate" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#9D460F;fillColor=#FFF2DE;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="258" width="340" height="104" />
+        </mxCell>
+        <mxCell id="cache" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#165AB4&quot;&gt;Valkey + lector Aurora&lt;/b&gt;&lt;br/&gt;Catálogo y precios&lt;br/&gt;Réplica en producción" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#165AB4;fillColor=#EAF3FF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="20" y="414" width="340" height="104" />
+        </mxCell>
+        <mxCell id="db" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#006B57&quot;&gt;Aurora PostgreSQL&lt;/b&gt;&lt;br/&gt;Primario · saldos, órdenes,&lt;br/&gt;fills, ledger y outbox" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#006B57;fillColor=#E1F7F0;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="414" width="340" height="104" />
+        </mxCell>
+        <mxCell id="access" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#9D460F&quot;&gt;Acceso privado&lt;/b&gt;&lt;br/&gt;Client VPN · administración&lt;br/&gt;Secrets Manager · roles y TLS" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#9D460F;fillColor=#FFF2DE;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="414" width="340" height="104" />
+        </mxCell>
+        <mxCell id="venue" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#6434AB&quot;&gt;Mercado HTTP&lt;/b&gt;&lt;br/&gt;Simulación opcional&lt;br/&gt;Devuelve fills parciales" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#6434AB;fillColor=#F3EDFF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="20" y="590" width="340" height="104" />
+        </mxCell>
+        <mxCell id="sim" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#6434AB&quot;&gt;Simulador V2&lt;/b&gt;&lt;br/&gt;Guarda comandos y reportes&lt;br/&gt;antes y después de llamar" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#6434AB;fillColor=#F3EDFF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="590" width="340" height="104" />
+        </mxCell>
+        <mxCell id="exec" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#6434AB&quot;&gt;Execution&lt;/b&gt;&lt;br/&gt;Concilia reportes y registra&lt;br/&gt;cada fill en el ledger" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#6434AB;fillColor=#F3EDFF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="590" width="340" height="104" />
+        </mxCell>
+        <mxCell id="events" parent="1" vertex="1" value="Eventos por cuenta   /   El mismo servicio Execution distribuye las actualizaciones" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=15;strokeColor=none;fillColor=#173452;fontColor=#FFFFFF;fontSize=18;fontStyle=1;">
+          <mxGeometry as="geometry" x="20" y="736" width="1120" height="42" />
+        </mxCell>
+        <mxCell id="queue" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#165AB4&quot;&gt;Outbox → SQS FIFO&lt;/b&gt;&lt;br/&gt;Execution publica y consume&lt;br/&gt;Reintentos y DLQ" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#165AB4;fillColor=#EAF3FF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="20" y="808" width="340" height="104" />
+        </mxCell>
+        <mxCell id="push" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#165AB4&quot;&gt;Execution&lt;/b&gt;&lt;br/&gt;Lee el estado confirmado&lt;br/&gt;Envía instantáneas" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#165AB4;fillColor=#EAF3FF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="410" y="808" width="340" height="104" />
+        </mxCell>
+        <mxCell id="ws" parent="1" vertex="1" value="&lt;b style=&quot;font-size:23px;color:#165AB4&quot;&gt;API Gateway WebSocket&lt;/b&gt;&lt;br/&gt;Lambda valida el ticket&lt;br/&gt;Canales por cliente" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=14;strokeColor=#165AB4;fillColor=#EAF3FF;fontColor=#173452;fontSize=19;strokeWidth=2;spacing=4;">
+          <mxGeometry as="geometry" x="800" y="808" width="340" height="104" />
+        </mxCell>
+        <mxCell id="ops" parent="1" vertex="1" value="VPC · subredes privadas     /     CloudWatch · logs, métricas y alarmas     /     Auto Scaling de ECS" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=15;strokeColor=none;fillColor=#173452;fontColor=#FFFFFF;fontSize=18;fontStyle=1;">
+          <mxGeometry as="geometry" x="20" y="950" width="1120" height="42" />
+        </mxCell>
+        <mxCell id="cd" parent="1" vertex="1" value="GitHub Actions → OIDC → ECR → migraciones → ECS · APIs blue/green y rollback" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;rounded=1;arcSize=15;strokeColor=none;fillColor=#173452;fontColor=#FFFFFF;fontSize=18;fontStyle=1;">
+          <mxGeometry as="geometry" x="20" y="1004" width="1120" height="42" />
+        </mxCell>
+        <mxCell id="web-rest" parent="1" edge="1" source="web" target="rest" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#173452;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="rest-alb" parent="1" edge="1" source="rest" target="alb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#173452;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="alb-read" parent="1" edge="1" source="alb" target="read" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#173452;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.25;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="alb-trade" parent="1" edge="1" source="alb" target="trade" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#173452;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="read-cache" parent="1" edge="1" source="read" target="cache" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#165AB4;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="read-db" parent="1" edge="1" source="read" target="db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#165AB4;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.85;exitY=1;entryX=.15;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="trade-db" parent="1" edge="1" source="trade" target="db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#006B57;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="market-db" parent="1" edge="1" source="market" target="db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#9D460F;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.15;exitY=1;entryX=.85;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="access-db" parent="1" edge="1" source="access" target="db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#9D460F;strokeWidth=2.5;endArrow=block;endFill=1;exitX=0;exitY=.5;entryX=1;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="venue-sim" parent="1" edge="1" source="venue" target="sim" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6434AB;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="db-sim" parent="1" edge="1" source="db" target="sim" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6434AB;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.5;exitY=1;entryX=.5;entryY=0;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="db-exec" parent="1" edge="1" source="db" target="exec" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6434AB;strokeWidth=2.5;endArrow=block;endFill=1;exitX=.85;exitY=1;entryX=.15;entryY=0;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="queue-push" parent="1" edge="1" source="queue" target="push" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#165AB4;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="push-ws" parent="1" edge="1" source="push" target="ws" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#165AB4;strokeWidth=2.5;endArrow=block;endFill=1;exitX=1;exitY=.5;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -72,7 +72,9 @@ Enviar `size` entero positivo o `amount` en pesos. Indicar `price` únicamente e
 
 [Swagger](https://cocos-capital-sandbox.onrender.com/) entra por un [proxy HTTP](demo/server.mjs) que separa las consultas públicas de las órdenes protegidas con `X-Demo-Key`. En Render, [un contenedor](demo/start.sh) ejecuta todos los procesos y usa cierres históricos.
 
-[![Render. El proxy deriva consultas a Read y órdenes a Trading. Ambos usan PostgreSQL. Read también usa Redis. El simulador se comunica por HTTP con el mercado y Execution concilia los reportes.](docs/sandbox.svg)](docs/sandbox.svg)
+[![Render. El proxy deriva consultas a Read y órdenes a Trading. Ambos usan PostgreSQL. Read también usa Redis. El simulador se comunica por HTTP con el mercado y Execution concilia los reportes.](docs/sandbox.png)](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Fsandbox.drawio)
+
+[Abrir en draw.io](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Fsandbox.drawio) · [Archivo editable](docs/sandbox.drawio)
 
 En [Docker Compose](compose.yaml) cada servicio corre en su propio contenedor. El cliente entra directamente a Read (`3301`) y Trading (`3302`). El perfil `sim` agrega el mercado simulado y el perfil `live` activa Data912. Los [WebSockets](#websockets-y-precios) se prueban en local o en AWS.
 
@@ -80,7 +82,9 @@ En [Docker Compose](compose.yaml) cada servicio corre en su propio contenedor. E
 
 La [infraestructura de AWS](infra) está definida en código y **no está desplegada**. El diagrama muestra los recorridos de una solicitud, una ejecución parcial y una actualización por WebSocket. Las dos apariciones de `Execution` representan el mismo servicio.
 
-[![AWS. API Gateway y el balanceador interno dirigen el tráfico a las APIs de ECS. Aurora conserva el estado financiero. Execution procesa los reportes y publica actualizaciones por WebSocket.](docs/architecture.svg)](docs/architecture.svg)
+[![AWS. API Gateway y el balanceador interno dirigen el tráfico a las APIs de ECS. Aurora conserva el estado financiero. Execution procesa los reportes y publica actualizaciones por WebSocket.](docs/architecture.png)](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio)
+
+[Abrir en draw.io](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fbrunomembrado%2Fcocos-capital-backend%2Fmain%2Fdocs%2Farchitecture.drawio) · [Archivo editable](docs/architecture.drawio)
 
 | Recorrido | Decisión de diseño |
 | --- | --- |
