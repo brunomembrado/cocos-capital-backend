@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install -g pnpm@12.23.0 && pnpm install --frozen-lockfile
-      - run: pnpm build && pnpm exec prettier --check src test
+      - run: pnpm build && pnpm exec prettier --check src test specs
       - run: pnpm exec tsc -p tsconfig.test.json
       - run: pnpm test:unit
       - run: pnpm test

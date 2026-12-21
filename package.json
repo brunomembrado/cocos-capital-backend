@@ -4,6 +4,7 @@
   "scripts": {
     "build": "tsc",
     "test": "bash test/jest.sh",
+    "test:spec": "bash test/jest.sh --no-coverage specs/",
     "start": "node dist/main.js",
     "e2e": "bash test/verify.sh",
     "test:unit": "jest --runInBand --coverage --collectCoverageFrom='src/domain/**/*.ts' --collectCoverageFrom='src/application/**/*.ts' --testPathIgnorePatterns='postgres|worker.spec|socket.spec|cache.spec'"
