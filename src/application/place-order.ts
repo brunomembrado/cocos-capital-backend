@@ -29,11 +29,17 @@ export interface UnitOfWork {
   ): Promise<Receipt>;
 }
 
+function initialStatus(version: Command["version"], reason: string | null) {
+  if (reason) return "REJECTED";
+  return version === 2 ? "PENDING" : "NEW";
+}
+
 export class PlaceOrder implements CommandStore {
   constructor(private transactions: UnitOfWork) {}
   execute(command: Command) {
     return this.transactions.withLockedAccount(command, async (session) => {
       const payload = [command.order, command.cancelId];
+      // A retry must return the original receipt even if the order has since filled.
       const previous = await session.previous();
       if (previous) {
         if (!isDeepStrictEqual(previous.body, payload))
@@ -53,6 +59,7 @@ export class PlaceOrder implements CommandStore {
       return receipt;
     });
   }
+
   private async cancel(session: TradingSession, id: number) {
     const order = await session.findForUpdate(id);
     if (!order) throw new CommandError("not_found");
@@ -60,6 +67,7 @@ export class PlaceOrder implements CommandStore {
     if (!status) throw new CommandError("conflict");
     return session.cancel(id, status);
   }
+
   private async place(
     session: TradingSession,
     { user, version }: Command,
@@ -74,11 +82,7 @@ export class PlaceOrder implements CommandStore {
     );
     const decision = assessOrder(input, instrument.close, available);
     if (decision.size > 2147483647) throw new CommandError("invalid_order");
-    const status = decision.reason
-      ? "REJECTED"
-      : version === 2
-        ? "PENDING"
-        : "NEW";
+    const status = initialStatus(version, decision.reason);
     const order = await session.insert({
       ...decision,
       userid: user,
@@ -88,6 +92,7 @@ export class PlaceOrder implements CommandStore {
       side: input.side,
       status,
     });
+    // Only V1 MARKET settles here. V2 waits for a venue report.
     if (status === "NEW" && input.type === "MARKET") return session.fill(order);
     return order;
   }

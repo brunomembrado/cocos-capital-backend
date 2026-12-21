@@ -9,6 +9,7 @@ type Hold = {
 function reservedAmounts(orders: Hold[]) {
   const holds = new Map<number | "ARS", Amount>();
   for (const order of orders) {
+    // Settled units already changed the ledger. Reserving them again would double-charge the account.
     const remaining = order.size - order.filled;
     const buy = order.side === "BUY";
     const asset = buy ? "ARS" : order.instrumentid;

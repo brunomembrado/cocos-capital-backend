@@ -48,9 +48,11 @@ export async function bookFill(
       });
   }
 }
+
 export async function settle(db: Session, order: OrderRow, report: Report) {
   const next = applyReport(order, report);
   const updated = new Date();
+  // Cancellation releases the open hold without reversing earlier fills.
   if (report.qty > 0) await bookFill(db, order, report, updated);
   const [result] = await db
     .update(orders)
@@ -59,6 +61,7 @@ export async function settle(db: Session, order: OrderRow, report: Report) {
     .returning();
   return result;
 }
+
 export async function eventFor(db: Session, order: OrderRow) {
   const [trace] = await db
     .select({ requestId: context.requestId, traceId: context.traceId })
@@ -67,6 +70,7 @@ export async function eventFor(db: Session, order: OrderRow) {
   const { id, status, version, userid } = order;
   return { ...trace, id, userid, orderId: id, status, version };
 }
+
 export async function publish(db: Session, order: OrderRow) {
   const event = await eventFor(db, order);
   await db.insert(outbox).values({ orderid: order.id, event });

@@ -12,7 +12,7 @@ import {
   bigserial,
 } from "drizzle-orm/pg-core";
 import type { Receipt, Version } from "../../application/ports";
-import type { RequestContext } from "../../application/request-context";
+import type { OrderEvent } from "../../application/execution-saga";
 
 const key = () => serial("id").primaryKey();
 const account = () => ({
@@ -109,17 +109,10 @@ export const context = pgTable("order_context", {
   requestId: text("request_id").notNull(),
   traceId: text("trace_id").notNull(),
 });
-type Event = Partial<RequestContext> & {
-  id: number;
-  userid: number;
-  orderId: number;
-  status: string;
-  version: number;
-};
 export const outbox = pgTable("outbox", {
   id: bigserial({ mode: "bigint" }).primaryKey(),
   orderid: integer(),
-  event: jsonb().$type<Event>().notNull(),
+  event: jsonb().$type<OrderEvent>().notNull(),
   sent: timestamp({ withTimezone: true }),
   lease: timestamp("lease_until", { withTimezone: true }),
   attempts: integer().default(0).notNull(),

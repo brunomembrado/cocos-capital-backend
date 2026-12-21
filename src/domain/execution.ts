@@ -1,6 +1,7 @@
 import { Amount } from "./amount";
 import type { OrderInput } from "./order";
 
+// A timeout or cancellation request still ties up assets until the venue confirms the outcome.
 export const openStates = [
   "PENDING",
   "NEW",
@@ -88,6 +89,7 @@ export function applyReport(order: ExecutionOrder, report: Report) {
     !crosses(order, report.price)
   )
     throw Error("Invalid fill price");
+  // A final fill can win the race against cancellation. A partial fill keeps it pending.
   if (filled === order.size) return { status: "FILLED", filled };
   const status =
     order.status === "CANCEL_PENDING" ? "CANCEL_PENDING" : "PARTIALLY_FILLED";

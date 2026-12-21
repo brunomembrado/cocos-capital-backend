@@ -40,6 +40,7 @@ export class PostgresReads implements AccountQueries, MarketQueries, Tickets {
     private reader: Session,
   ) {}
   portfolio(user: number, version: Version) {
+    // Balances and open orders must reflect the same point in time during a fill.
     return this.writer.transaction(
       async (tx) => {
         const [account] = await tx

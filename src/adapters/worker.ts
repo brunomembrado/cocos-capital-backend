@@ -101,6 +101,7 @@ export async function relay(db: Database, sqs: SQSClient, url: string) {
   );
   for (const msg of Messages ?? []) {
     const { id, requestId, traceId } = envelope.parse(JSON.parse(msg.Body!));
+    // SQS can redeliver. Only unapplied PostgreSQL reports can move money.
     await runStep(db, "reconcile", id);
     await sqs.send(
       new DeleteMessageCommand({

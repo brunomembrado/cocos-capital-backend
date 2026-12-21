@@ -17,6 +17,7 @@ export class PostgresUnitOfWork implements UnitOfWork {
     work: (session: TradingSession) => Promise<Receipt>,
   ) {
     return this.db.transaction(async (tx) => {
+      // Serialize the balance check and reservation, including concurrent retries.
       await lockAccount(tx, command.user);
       return work(new OrderRepository(tx, command));
     });
@@ -117,6 +118,7 @@ class OrderRepository implements TradingSession {
       .insert(context)
       .values({ orderid: order.id, ...trace })
       .onConflictDoUpdate({ target: context.orderid, set: trace });
+    // The order, outbox event and receipt must survive or roll back together.
     await publish(this.db, order);
     await this.db
       .insert(requests)
