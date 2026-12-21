@@ -10,7 +10,7 @@ Solución al [challenge de Cocos](https://github.com/cocos-capital/cocos-challen
 
 [OpenAPI V1](docs/openapi-v1.json) · [OpenAPI V2](docs/openapi-v2.json) · [Postman](docs/cocos.postman_collection.json) · [Mapa del sistema](#arquitectura) · [Diseño y decisiones](docs/design.md) · [Operación en AWS](docs/aws.md)
 
-[Migraciones versionadas](docs/migrations.md) · [Saga de ejecución V2](docs/saga.md) · [Ledger y saldos](docs/ledger.md)
+[Especificaciones de órdenes](specs/README.md) · [Migraciones versionadas](docs/migrations.md) · [Saga de ejecución V2](docs/saga.md) · [Ledger y saldos](docs/ledger.md)
 
 Para seguir una orden, empezá por [PlaceOrder](src/application/place-order.ts). Las reglas financieras están en [dominio](src/domain) y las transacciones de Drizzle en [PostgreSQL](src/adapters/postgres). Si tenés un volumen de la versión anterior, revisá [la migración](docs/aws.md#actualización-única-desde-las-migraciones-01-a-08) antes de actualizar.
 
@@ -127,6 +127,16 @@ docker compose -p cocoslive --profile live --profile sim up --build -d
 Usar `source`, `date` y `observed` para distinguir origen, fecha y momento de ingestión. Un valor sin cambios conserva la hora de la última actualización. La primera importación omite la variación diaria cuando solo hay historia de Cocos. Data912 no garantiza precios en tiempo real. Las MARKET usan el último valor persistido incluso fuera de horario. No conectar capital real.
 
 ## Pruebas
+
+### Desarrollo guiado por especificaciones (Spec-Driven Development)
+
+Las [reglas de aceptación](specs/README.md) vinculan cada decisión financiera con ejemplos ejecutables. Para modificar una regla, cambiá primero el ejemplo, verificá que falle por el motivo esperado y después extendé la implementación.
+
+Una cancelación V2 ilustra el recorrido. Si el mercado confirma una ejecución parcial mientras el cliente cancela, la orden sigue en `CANCEL_PENDING`. El [dominio](src/domain/execution.ts) determina el estado, la [saga](src/application/execution-saga.ts) coordina la llamada al mercado y el [conciliador](src/adapters/postgres/jobs.ts) confirma el movimiento en PostgreSQL. La [prueba de integración](specs/orders.postgres.spec.ts) comprueba cuánto queda reservado.
+
+Con las dependencias instaladas y Docker activo, `pnpm test:spec` ejecuta los casos de órdenes. El siguiente bloque corre la validación completa.
+
+### Validación local
 
 ```sh
 pnpm install --frozen-lockfile
